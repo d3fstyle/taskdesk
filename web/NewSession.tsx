@@ -19,6 +19,7 @@ import { PlacePicker, placeName, usePlaces } from './Places.tsx';
 import { myId } from './team.ts';
 import { FolderRefPicker } from './FolderRef.tsx';
 import { atTrigger, insertFolder } from './folderrefs.ts';
+import { fold, hasFolded } from './find.ts';
 import { isServerMode } from './mode.ts';
 import { getCaps } from './caps.ts';
 import { REPEAT_OFF, repeatWords, toCron, type Repeat } from './repeat.ts';
@@ -67,10 +68,10 @@ export function FolderPicker({ folders, current, onPick, onClose }: { folders: F
   const [active, setActive] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const rows = useMemo(() => {
-    const needle = q.trim().toLowerCase();
-    const match = folders.filter((f) => !needle || f.path.toLowerCase().includes(needle));
+    const needle = fold(q.trim());
+    const match = folders.filter((f) => !needle || hasFolded(f.path, needle));
     const typed = /^[~/]/.test(q.trim()) && !folders.some((f) => f.path === q.trim()) ? [{ path: q.trim(), recent: false, typed: true }] : [];
-    const auto = !needle || 'automatic'.includes(needle) ? [{ path: AUTO_FOLDER, recent: false, typed: false }] : [];
+    const auto = !needle || hasFolded('automatic', needle) ? [{ path: AUTO_FOLDER, recent: false, typed: false }] : [];
     return [...typed, ...auto, ...match.map((f) => ({ ...f, typed: false }))];
   }, [folders, q]);
   useEffect(() => setActive(0), [q]);

@@ -7,6 +7,7 @@
 import { keyAway } from "./surface.tsx";
 import { useCallback, useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from "react";
 import { api, type PwComputer, type PwToSetUp, type PwItem, type PwLevel, type PwPage, type PwPreview, type PwSecrets, type PwSplitSuggestion } from "./api.ts";
+import { fold, hasFolded } from "./find.ts";
 import { SetGroup, SetRow } from "./Settings.tsx";
 import { Select, Notice, Segmented, Badge, Button, Kbd, SkeletonRows } from "./ui.tsx";
 import { Input } from "./components/ui/input.tsx";
@@ -395,8 +396,8 @@ function VaultView({ vault, all, flash, reload, onGone, phone }: { vault: Vault;
       .then(() => (flash(tr("{name} deleted.", { name: vault.name })), onGone(), reload()))
       .catch((e) => flash((e as Error).message));
   };
-  const needle = q.trim().toLowerCase();
-  const shown = (items ?? []).filter((i) => i.archived === archive && (!needle || `${i.title} ${i.hosts.join(" ")} ${i.user ?? ""} ${i.folder ?? ""}`.toLowerCase().includes(needle)));
+  const needle = fold(q.trim());
+  const shown = (items ?? []).filter((i) => i.archived === archive && (!needle || hasFolded(`${i.title} ${i.hosts.join(" ")} ${i.user ?? ""} ${i.folder ?? ""}`, needle)));
   const archived = (items ?? []).filter((i) => i.archived).length;
   return (
     <div className="pw-vault">
@@ -716,8 +717,8 @@ function ImportFile({ page, onClose, flash, reload }: { page: Extract<PwPage, { 
   })();
   // The app used last time comes first.
   const apps = [...PW_APPS].sort((a, b) => Number(b.id === last) - Number(a.id === last));
-  const needle = q.trim().toLowerCase();
-  const shown = needle ? apps.filter((a) => a.name.toLowerCase().includes(needle) || a.id.includes(needle)) : apps;
+  const needle = fold(q.trim());
+  const shown = needle ? apps.filter((a) => hasFolded(a.name, needle) || a.id.includes(needle)) : apps;
   const choose = (a: PwApp) => {
     setApp(a);
     setQ("");
