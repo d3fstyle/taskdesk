@@ -481,6 +481,7 @@ export function allowed(method: string, parts: string[]): boolean {
   // removing one (DELETE /:id). Admins only, their own click (the route refuses others and agents).
   if (parts[1] === 'people-admin' && parts.length === 2) return method === 'GET' || method === 'POST';
   if (parts[1] === 'people-admin' && parts.length === 3) return method === 'POST' || method === 'DELETE';
+  if (parts[1] === 'people-admin' && parts.length === 4 && parts[3] === 'invite') return method === 'POST';
   // The server browser: its status (is there one, which profiles) and a live view ticket. The route itself allows only
   // the person's own profile (ownedProfile), like on the web.
   if (parts[1] === 'browser') return (parts.length === 2 && method === 'GET') || (parts.length === 3 && parts[2] === 'ticket' && method === 'POST');

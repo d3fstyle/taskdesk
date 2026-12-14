@@ -952,6 +952,114 @@ describe('service: Settings › Team changes people (role, remove)', () => {
   });
 });
 
+describe('service: Settings › Team adds a person in seconds, no restart, with invite links', () => {
+  let svc: Awaited<ReturnType<typeof startService>>;
+  let stateDir: string;
+  let nodes: string;
+  before(async () => {
+    stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-az-add-state-'));
+    serviceDirs.push(stateDir);
+    // A Headscale stand-in: no users yet, one key per call, the network's devices from a file the test writes.
+    nodes = path.join(stateDir, 'nodes.json');
+    fs.writeFileSync(nodes, '[]');
+    const hs = path.join(stateDir, 'headscale');
+    fs.writeFileSync(
+      hs,
+      `#!/bin/bash\ncase "$1 $2" in\n  "users list") echo '[]' ;;\n  "users create") echo '{"id":7,"name":"'"$3"'"}' ;;\n  "preauthkeys create") echo '{"key":"k-new","id":5}' ;;\n  "nodes list") cat '${nodes}' ;;\n  *) echo null ;;\nesac\n`,
+      { mode: 0o755 },
+    );
+    svc = await startService('add', true, {
+      TASKDESK_PEOPLE_STATUS: path.join(stateDir, 'status.json'),
+      TASKDESK_MESH_CONTROL: 'https://hs.example.com',
+      TASKDESK_MESH_NAME: 'srv',
+      TASKDESK_HEADSCALE_BIN: hs,
+    });
+    fs.mkdirSync(path.join(svc.td, 'people'), { recursive: true });
+  });
+  after(() => void svc?.child.kill('SIGKILL'));
+  const as = (login: string, method: string, p: string, body?: unknown) =>
+    req({ socketPath: svc.sock }, method, p, { 'x-forwarded-host': 'localhost', 'x-taskdesk': '1', 'Tailscale-User-Login': login }, body);
+  type Row = { id: string; name: string; admin: boolean; invited?: boolean; setup?: string; invite?: { code: string; expires: number } };
+  const rows = async () => ((await as('ann@example.com', 'GET', '/api/people-admin')).json() as { people: Row[] }).people;
+  const row = async (id: string) => (await rows()).find((p) => p.id === id);
+  // What root writes (scripts/server/people-request.sh).
+  const status = (s: Record<string, unknown>) => {
+    const tmp = path.join(stateDir, 'status.tmp');
+    fs.writeFileSync(tmp, JSON.stringify({ kind: 'add', at: Date.now(), ...s }));
+    fs.renameSync(tmp, path.join(stateDir, 'status.json'));
+  };
+  const ROOT_CODE = 'taskdesk://join?control=https%3A%2F%2Fhs.example.com&target=srv%3A80&key=k-root';
+  let rid = '';
+
+  test('only an admin adds, and the person shows at once with the step root is at', async () => {
+    assert.equal((await as('bob@example.com', 'POST', '/api/people-admin', { name: 'Cara' })).status, 403);
+    const r = await as('ann@example.com', 'POST', '/api/people-admin', { name: 'Cara' });
+    assert.equal(r.status, 200, r.body);
+    rid = r.json().rid;
+    assert.equal(r.json().id, 'cara');
+    const request = JSON.parse(fs.readFileSync(path.join(svc.td, 'people', 'request.json'), 'utf8'));
+    assert.equal(request.login, 'cara@taskdesk.invalid');
+    assert.deepEqual(await row('cara'), { id: 'cara', name: 'Cara', admin: false, login: '', invited: true, setup: 'account' });
+    // The same name again while Cara is set up: refused, never a second request.
+    fs.rmSync(path.join(svc.td, 'people', 'request.json'));
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin', { name: 'Cara' })).status, 400);
+    status({ rid, state: 'running', step: 'gateway', id: 'cara', name: 'Cara' });
+    assert.equal((await row('cara'))?.setup, 'gateway');
+  });
+
+  test('root done: people.json is read again by itself (no restart), the row carries root\'s invite link', async () => {
+    assert.notEqual((await as('cara@taskdesk.invalid', 'GET', '/api/me')).status, 200, 'not a person yet');
+    const file = path.join(svc.td, 'people.json');
+    const all = JSON.parse(fs.readFileSync(file, 'utf8'));
+    all.people.push(person('cara', 'Cara', false));
+    fs.writeFileSync(file, JSON.stringify(all));
+    const pid = svc.child.pid;
+    status({ rid, state: 'done', id: 'cara', name: 'Cara', code: ROOT_CODE });
+    // The watch on root's status folder reads people.json: Cara signs in without anyone opening the Team page.
+    let me = 0;
+    for (let i = 0; i < 60 && me !== 200; i++) {
+      me = (await as('cara@taskdesk.invalid', 'GET', '/api/me')).status;
+      if (me !== 200) await new Promise((r) => setTimeout(r, 50));
+    }
+    assert.equal(me, 200, 'Cara is a person of the server now');
+    assert.equal(svc.child.pid, pid);
+    assert.equal(svc.child.exitCode, null, 'the service did not restart');
+    const cara = await row('cara');
+    assert.equal(cara?.setup, undefined);
+    assert.equal(cara?.invited, true);
+    assert.equal(cara?.invite?.code, ROOT_CODE);
+    assert.ok(Math.abs(cara!.invite!.expires - (Date.now() + 30 * 60_000)) < 10_000, 'valid 30 minutes');
+  });
+
+  test('New invite link: an admin\'s own click, only for someone who has not joined', async () => {
+    assert.equal((await as('bob@example.com', 'POST', '/api/people-admin/cara/invite')).status, 403, 'a member makes none');
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/nobody/invite')).status, 404);
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/bob/invite')).status, 409, 'Bob joined long ago');
+    assert.equal((await as('ann@example.com', 'GET', '/api/people-admin/cara/invite')).status, 404, 'GET is no route');
+    const r = await as('ann@example.com', 'POST', '/api/people-admin/cara/invite');
+    assert.equal(r.status, 200, r.body);
+    assert.match(r.json().code, /^taskdesk:\/\/join\?control=https%3A%2F%2Fhs\.example\.com&target=srv%3A80&key=k-new$/);
+    assert.equal((await row('cara'))?.invite?.code, r.json().code);
+  });
+
+  test('a device of theirs on the network: joined, no more invite links', async () => {
+    fs.writeFileSync(nodes, JSON.stringify([{ id: 3, name: 'caras-laptop', user: { name: 'cara@taskdesk.invalid' } }]));
+    const cara = await row('cara');
+    assert.equal(cara?.invited, undefined);
+    assert.equal(cara?.invite, undefined);
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/cara/invite')).status, 409);
+  });
+
+  test('a failed add takes the row away again', async () => {
+    const r = await as('ann@example.com', 'POST', '/api/people-admin', { name: 'Dan' });
+    assert.equal(r.status, 200, r.body);
+    fs.rmSync(path.join(svc.td, 'people', 'request.json'));
+    assert.equal((await row('dan'))?.setup, 'account');
+    status({ rid: r.json().rid, state: 'failed', id: 'dan', name: 'Dan', message: 'add-person.sh failed' });
+    assert.equal(await row('dan'), undefined);
+  });
+});
+
 after(() => {
   for (const d of serviceDirs) fs.rmSync(d, { recursive: true, force: true });
   fs.rmSync(sockDir, { recursive: true, force: true });

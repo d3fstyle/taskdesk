@@ -12,7 +12,8 @@
 #     device signs in as them any more once the service reads the file again (step 7).
 #  2. Stops and disables their connector gateway, taskdesk-gateway@td-<id>.
 #  3. Takes td-<id> off /etc/taskdesk/people.allow (the wrapper runs no task as them any more), kit.people and
-#     people.sudo, and deletes /etc/sudoers.d/td-<id> when Taskdesk wrote it (add-person.sh --sudo).
+#     people.sudo, deletes /etc/sudoers.d/td-<id> when Taskdesk wrote it (add-person.sh --sudo) and the service's
+#     drop-in for their home (taskdesk.service.d/person-td-<id>.conf, add-person.sh; from the service's next start).
 #  4. Ends everything that still runs as td-<id> (task units, terminals, rootless Docker) and turns linger off.
 #  5. Locks the Linux user (no password).
 #  6. On a Taskdesk network server: takes their devices off the network and deletes their Headscale user.
@@ -83,6 +84,12 @@ if [ -f "/etc/sudoers.d/$U" ]; then
   else
     warn "/etc/sudoers.d/$U was not written by Taskdesk: left as it is"
   fi
+fi
+PERSON_DROPIN="${TASKDESK_DROPIN_DIR:-/etc/systemd/system/taskdesk.service.d}/person-$U.conf"
+if [ -f "$PERSON_DROPIN" ] && head -n 1 "$PERSON_DROPIN" | grep -q "^# Written by Taskdesk"; then
+  run rm -f "$PERSON_DROPIN"
+  systemd_up && run systemctl daemon-reload
+  ok "$PERSON_DROPIN deleted"
 fi
 ok "$U is off people.allow, kit.people and people.sudo"
 

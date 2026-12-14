@@ -80,6 +80,7 @@ import * as notify from './routes/notify.ts';
 import * as errorRoutes from './routes/errors.ts';
 import * as clipboardRoutes from './routes/clipboard.ts';
 import * as peopleAdminRoutes from './routes/peopleadmin.ts';
+import { dropInvited, watchAddStatus } from './invites.ts';
 import * as reportRoutes from './routes/reports.ts';
 import { startReportTimers } from './bugreport.ts';
 import * as mobilePair from './routes/mobile.ts';
@@ -528,7 +529,11 @@ const clients = new Map<import('ws').WebSocket, Ctx>();
 // A person removed from the server (Settings › Team): their open windows get no more live messages.
 onPersonRemoved((id) => {
   for (const [c, ctx] of clients) if (ctx.person === id) c.close(4003, 'removed');
+  dropInvited(id);
 });
+// A person added in Settings › Team: root's status says done, so people.json has them: read it again now, without a
+// restart (invites.ts). Only on a shared server.
+if (isMultiplayer()) watchAddStatus();
 const ownerOf =(taskId: string) => getTask(taskId)?.owner;
 // Hook for live messages: a message with a `person` field goes to that person only; `ui` to the task's owner
 // (authz.ts visibleTo). Terminals and the browser live view have their own sockets, checked below.
@@ -672,6 +677,8 @@ function upgradeAs(ctx: Ctx, req: http.IncomingMessage, socket: import('node:str
     ws.on('error', () => {});
     if (url.pathname === '/ws') {
       clients.set(ws, ctx);
+      // A person an admin invited signs in for the first time: no longer "Invited" on the Team page (invites.ts).
+      if (ctx.person && ctx.actor.kind === 'person') dropInvited(ctx.person);
       noteWindow(ws, ctx.person, req.headers['user-agent']);
       if (url.searchParams.get('batch') === '1') batches.set(ws, []);
       alive.add(ws);

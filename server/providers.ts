@@ -558,6 +558,12 @@ const codexSystemCheck = () => process.env.TASKDESK_CODEX_SYSTEM_CHECK || CODEX_
 /** The Codex CLI this machine runs: the shared one on a shared server, else the bundled or installed one. */
 export const codexCli = (): string | null => (perPerson() ? (fs.existsSync(codexSystemCheck()) ? CODEX_SYSTEM : null) : codexBin());
 
+/** On a shared server every person without a Claude Code of their own runs the root-owned one (scripts/install-claude.sh,
+ *  the run-as wrapper's mode claude); their sign-in is their own ~/.claude. */
+export const CLAUDE_SYSTEM = '/usr/local/bin/claude';
+/** Is the shared one there (tests point the check at a stand-in)? */
+export const claudeSystemInstalled = (): boolean => fs.existsSync(process.env.TASKDESK_CLAUDE_SYSTEM_CHECK || CLAUDE_SYSTEM);
+
 /**
  * Another sign-in of Codex or Antigravity, like Claude's accounts: every provider of the kind but the first (id
  * `codex`, `antigravity`) is an account of its own, with its own folder. Codex: CODEX_HOME=~/.codex-accounts/<id>.
@@ -1436,8 +1442,10 @@ export function providerCatalog(): CatalogEntry[] {
   const demoMissing = new Set(['muse-code', 'goose']);
   const kinds: CatalogEntry[] = (['claude', 'codex', 'antigravity', 'openrouter', 'ollama', 'lmstudio', 'anthropic'] as Kind[]).map((kind) => {
     const info = KINDS[kind];
-    const installed = kind === 'codex' ? DEMO || !!codexCli() : kind === 'antigravity' ? DEMO || !!agyBin() : undefined;
-    const script = kind === 'codex' ? 'install-codex.sh' : kind === 'antigravity' ? 'install-agy.sh' : null;
+    // Claude Code: on a shared server the one every new person runs (scripts/install-claude.sh); elsewhere the
+    // welcome tour installs it, so no admin command there.
+    const installed = kind === 'codex' ? DEMO || !!codexCli() : kind === 'antigravity' ? DEMO || !!agyBin() : kind === 'claude' && perPerson() ? DEMO || claudeSystemInstalled() : undefined;
+    const script = kind === 'codex' ? 'install-codex.sh' : kind === 'antigravity' ? 'install-agy.sh' : kind === 'claude' ? 'install-claude.sh' : null;
     return {
       kind,
       label: info.label,

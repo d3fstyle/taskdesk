@@ -7,14 +7,17 @@
 #
 #   people-request.sh [DATA]        # DATA: the service's data folder (default /srv/taskdesk/data)
 #
-# What it does: scripts/add-person.sh (Linux user, people.json, gateway), then scripts/install-server.sh with
-# TASKDESK_MULTIPLAYER=1 (the new home becomes writable for the service, which restarts once; working tasks resume),
-# and on a Taskdesk network server scripts/server/mesh.sh --join (the person's first invite link, valid 30 minutes).
-# The result for the app: /var/lib/taskdesk-people/status.json {kind: add|remove, rid, state: running|done|failed, id,
-# name, code?, message?, at} and the run's output in last.log next to it.
+# What it does, in a few seconds and without restarting the service: scripts/add-person.sh --no-gateway (Linux user,
+# the service's access to the home by ACL and `systemctl bind`, people.json; no engine: those are installed once for
+# everyone), then scripts/person-gateway.sh (the person's connector gateway), then on a Taskdesk network server
+# scripts/server/mesh.sh --join (the person's first invite link, valid 30 minutes). Never install-server.sh: the
+# service reads people.json again itself once the status says done (server/addperson.ts syncAddStatus).
+# The result for the app: /var/lib/taskdesk-people/status.json {kind: add|remove, rid, state: running|done|failed,
+# step?: account|gateway|invite (while running), id, name, code?, message?, at} and the run's output in last.log next
+# to it.
 #
 # For tests only (TASKDESK_PEOPLE_TEST=1: not root, other places): TASKDESK_PEOPLE_STATE, TASKDESK_PEOPLE_JSON,
-# TASKDESK_PEOPLE_ADD, TASKDESK_PEOPLE_INSTALL, TASKDESK_PEOPLE_MESH, TASKDESK_PEOPLE_ENV, TASKDESK_PEOPLE_REMOVE,
+# TASKDESK_PEOPLE_ADD, TASKDESK_PEOPLE_GATEWAY, TASKDESK_PEOPLE_MESH, TASKDESK_PEOPLE_ENV, TASKDESK_PEOPLE_REMOVE,
 # TASKDESK_PEOPLE_ALLOW, TASKDESK_PEOPLE_HOME.
 set -euo pipefail
 HERE="$(cd "$(dirname "$0")" && pwd)"
@@ -28,7 +31,7 @@ DATA="${1:-/srv/taskdesk/data}"
 STATE="${TASKDESK_PEOPLE_STATE:-/var/lib/taskdesk-people}"
 PEOPLE="${TASKDESK_PEOPLE_JSON:-$DATA/people.json}"
 ADD="${TASKDESK_PEOPLE_ADD:-$ROOT/scripts/add-person.sh}"
-INSTALL="${TASKDESK_PEOPLE_INSTALL:-$ROOT/scripts/install-server.sh}"
+GATEWAY="${TASKDESK_PEOPLE_GATEWAY:-$ROOT/scripts/person-gateway.sh}"
 MESH="${TASKDESK_PEOPLE_MESH:-$ROOT/scripts/server/mesh.sh}"
 ENV_FILE="${TASKDESK_PEOPLE_ENV:-/etc/taskdesk/env}"
 REMOVE="${TASKDESK_PEOPLE_REMOVE:-$ROOT/scripts/remove-person.sh}"
@@ -61,13 +64,17 @@ chmod 0640 "$LOG"
 
 now_ms() { echo $(($(date +%s) * 1000)); }
 # status STATE ID NAME MESSAGE [CODE]: the file for the app, written whole and moved into place.
+# STEP: how far a running add got (account, gateway, invite), for the app's step line.
 RID=""
 KIND=add
+STEP=""
 status() {
-  local tmp
+  local tmp step=""
   tmp="$(mktemp "$STATE/status.XXXXXX")"
-  jq -n --arg kind "$KIND" --arg rid "$RID" --arg state "$1" --arg id "$2" --arg name "$3" --arg message "$4" --arg code "${5:-}" --argjson at "$(now_ms)" \
+  [ "$1" = running ] && step="$STEP"
+  jq -n --arg kind "$KIND" --arg rid "$RID" --arg state "$1" --arg id "$2" --arg name "$3" --arg message "$4" --arg code "${5:-}" --arg step "$step" --argjson at "$(now_ms)" \
     '{kind: $kind, rid: $rid, state: $state, id: $id, name: $name, at: $at}
+     + (if $step == "" then {} else {step: $step} end)
      + (if $message == "" then {} else {message: $message} end)
      + (if $code == "" then {} else {code: $code} end)' >"$tmp"
   chmod 0640 "$tmp"
@@ -110,6 +117,7 @@ fi
 LOGIN="$(field '.login | select(type == "string" and length <= 200 and test("^[^\\s,[:cntrl:]-][^\\s,[:cntrl:]]*@[^\\s,[:cntrl:]]+$"))')" || fail "the request has no valid login"
 ADMIN="$(field '.admin | select(type == "boolean") | tostring')" || fail "the request has no valid admin flag"
 REQ_MESH="$(field '.mesh | select(type == "boolean") | tostring')" || fail "the request has no valid network flag"
+STEP=account
 status running "$ID" "$NAME" "Adding $NAME"
 
 # The server's own network decides how the person signs in: the request only says what the app saw.
@@ -127,18 +135,25 @@ fi
 # A person removed earlier keeps their home as an archive (remove-person.sh): a new person never gets it.
 if { [ -z "$TEST" ] && id "td-$ID" >/dev/null 2>&1; } || [ -e "$HOMES/td-$ID" ]; then fail "td-$ID is left from a person removed earlier: the new person needs another id"; fi
 
-ARGS=("$ID" --login "$LOGIN" --name "$NAME")
+ARGS=("$ID" --login "$LOGIN" --name "$NAME" --no-gateway)
 [ "$ADMIN" = true ] && ARGS+=(--admin)
 
+# The account: the Linux user, the service's access to the home (an ACL and a bind into the running service: no
+# restart), the wrapper's list and people.json.
 echo "== add-person.sh ${ARGS[*]}" >>"$LOG"
 "$ADD" "${ARGS[@]}" >>"$LOG" 2>&1 || fail "add-person.sh failed"
-# The service needs the new home writable and reads people.json again: install-server.sh refreshes its drop-in and
-# restarts it (this run is a unit of its own, so the restart does not end it).
-echo "== install-server.sh (TASKDESK_MULTIPLAYER=1)" >>"$LOG"
-TASKDESK_MULTIPLAYER=1 "$INSTALL" >>"$LOG" 2>&1 || fail "install-server.sh failed"
+
+# The connector gateway: the person works without it (no connectors yet), so a gateway that does not come up is a note
+# in the log, not a failed add (doctor-server.sh and the next install-server.sh run show and retry it).
+STEP=gateway
+status running "$ID" "$NAME" "Adding $NAME"
+echo "== person-gateway.sh td-$ID" >>"$LOG"
+"$GATEWAY" "td-$ID" >>"$LOG" 2>&1 || echo "(the gateway of td-$ID did not start: see above)" >>"$LOG"
 
 CODE=""
 if [ "$SERVER_MESH" = true ]; then
+  STEP=invite
+  status running "$ID" "$NAME" "Adding $NAME"
   echo "== mesh.sh --join $ID --raw" >>"$LOG"
   CODE="$("$MESH" --join "$ID" --raw 2>>"$LOG" | tail -n 1)" || fail "could not make the invite link"
   case "$CODE" in taskdesk://join\?*) ;; *) fail "mesh.sh made no invite link" ;; esac

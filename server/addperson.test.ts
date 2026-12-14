@@ -69,14 +69,16 @@ test('parseAddStatus: keeps only what it can trust', () => {
   assert.deepEqual(odd, { installed: true });
 });
 
-// The root script, run as the test user with stand-ins for add-person.sh, install-server.sh and mesh.sh.
+// The root script, run as the test user with stand-ins for add-person.sh, person-gateway.sh and mesh.sh (and one for
+// install-server.sh that must never run: the fast add restarts nothing). Each stand-in notes the step the status said
+// while it ran.
 const SCRIPT = path.resolve(import.meta.dirname, '../scripts/server/people-request.sh');
 // The script reads and writes its JSON with jq, which a server has (install-server.sh) but `pnpm test` does not need.
 const noJq = spawnSync('jq', ['--version']).status !== 0 && 'jq is not installed';
 // people-request.sh takes a lock with flock, a Linux tool that macOS does not ship.
 const noFlock = spawnSync('sh', ['-c', 'command -v flock']).status !== 0 && 'flock is not installed (Linux only)';
 const noTools = noJq || noFlock;
-function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: unknown } = {}) {
+function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; gatewayFails?: boolean; people?: unknown } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-people-'));
   const data = path.join(dir, 'data');
   const state = path.join(dir, 'state');
@@ -87,15 +89,17 @@ function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: 
     fs.writeFileSync(f, `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
     return f;
   };
-  const add = stub('add.sh', opts.addFails ? 'echo "useradd: boom"; exit 1' : `echo "added $*" >> "${dir}/calls"`);
+  const step = `$(jq -r '.state + ":" + (.step // "")' "${state}/status.json")`;
+  const add = stub('add.sh', opts.addFails ? 'echo "useradd: boom"; exit 1' : `echo "added $* [${step}]" >> "${dir}/calls"`);
   const install = stub('install.sh', `echo "install MP=$TASKDESK_MULTIPLAYER" >> "${dir}/calls"`);
-  const mesh = stub('mesh.sh', 'echo "noise"; echo "taskdesk://join?control=https%3A%2F%2Fx.example&target=a%3A80&key=k1"');
+  const gateway = stub('gateway.sh', opts.gatewayFails ? `echo "gateway $* [${step}]" >> "${dir}/calls"; echo "no kit"; exit 1` : `echo "gateway $* [${step}]" >> "${dir}/calls"`);
+  const mesh = stub('mesh.sh', `echo "mesh $* [${step}]" >> "${dir}/calls"; echo "noise"; echo "taskdesk://join?control=https%3A%2F%2Fx.example&target=a%3A80&key=k1"`);
   const env = path.join(dir, 'env');
   fs.writeFileSync(env, opts.mesh ? 'TASKDESK_MESH_CONTROL=https://x.example\n' : 'OTHER=1\n');
   fs.writeFileSync(path.join(data, 'people', 'request.json'), typeof req === 'string' ? req : JSON.stringify(req));
   const r = spawnSync('bash', [SCRIPT, data], {
     encoding: 'utf8',
-    env: { ...process.env, TASKDESK_PEOPLE_TEST: '1', TASKDESK_PEOPLE_STATE: state, TASKDESK_PEOPLE_ADD: add, TASKDESK_PEOPLE_INSTALL: install, TASKDESK_PEOPLE_MESH: mesh, TASKDESK_PEOPLE_ENV: env, TASKDESK_PEOPLE_HOME: path.join(dir, 'home') },
+    env: { ...process.env, TASKDESK_PEOPLE_TEST: '1', TASKDESK_PEOPLE_STATE: state, TASKDESK_PEOPLE_ADD: add, TASKDESK_PEOPLE_INSTALL: install, TASKDESK_PEOPLE_GATEWAY: gateway, TASKDESK_PEOPLE_MESH: mesh, TASKDESK_PEOPLE_ENV: env, TASKDESK_PEOPLE_HOME: path.join(dir, 'home') },
   });
   const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
   const status = fs.existsSync(path.join(state, 'status.json')) ? JSON.parse(read(path.join(state, 'status.json'))) : null;
@@ -103,22 +107,33 @@ function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: 
 }
 const REQ = { rid: 'abcd1234abcd1234', id: 'bob', name: 'Bob Brown', login: 'bob@example.com', admin: true, mesh: false };
 
-test('people-request.sh: adds the person, runs install-server.sh, deletes the request', { skip: noTools }, () => {
+test('people-request.sh: adds the person in steps, never runs install-server.sh, deletes the request', { skip: noTools }, () => {
   const { r, status, calls, requestLeft } = run(REQ);
   assert.equal(r.status, 0, r.stderr + r.stdout);
   assert.equal(requestLeft, false);
-  assert.match(calls, /added bob --login bob@example.com --name Bob Brown --admin/);
-  assert.match(calls, /install MP=1/);
+  // The account without a gateway of its own, then the gateway as its own step; no restart, no install-server.sh.
+  assert.deepEqual(calls.trim().split('\n'), ['added bob --login bob@example.com --name Bob Brown --no-gateway --admin [running:account]', 'gateway td-bob [running:gateway]']);
+  assert.doesNotMatch(calls, /install/);
   assert.equal(status.state, 'done');
+  assert.equal(status.step, undefined, 'a finished run names no step');
   assert.equal(status.id, 'bob');
   assert.equal(status.code, undefined);
 });
 
-test('people-request.sh: on a Taskdesk network server the status carries the invite link', { skip: noTools }, () => {
-  const { r, status } = run({ ...REQ, login: 'bob@taskdesk.invalid', mesh: true, admin: false }, { mesh: true });
+test('people-request.sh: on a Taskdesk network server the invite is the last step and the status carries the link', { skip: noTools }, () => {
+  const { r, status, calls } = run({ ...REQ, login: 'bob@taskdesk.invalid', mesh: true, admin: false }, { mesh: true });
   assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.deepEqual(calls.trim().split('\n'), ['added bob --login bob@taskdesk.invalid --name Bob Brown --no-gateway [running:account]', 'gateway td-bob [running:gateway]', 'mesh --join bob --raw [running:invite]']);
   assert.equal(status.state, 'done');
   assert.equal(status.code, 'taskdesk://join?control=https%3A%2F%2Fx.example&target=a%3A80&key=k1');
+});
+
+test('people-request.sh: a gateway that does not start is a note in the log, not a failed add', { skip: noTools }, () => {
+  const { r, status, calls } = run({ ...REQ, login: 'bob@taskdesk.invalid', mesh: true }, { mesh: true, gatewayFails: true });
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.match(calls, /mesh --join bob/);
+  assert.equal(status.state, 'done');
+  assert.ok(status.code);
 });
 
 test('people-request.sh: a failing add-person.sh ends as failed with its last lines', { skip: noTools }, () => {
@@ -176,6 +191,12 @@ test('checkRemove: never yourself, never the last admin', () => {
   assert.match(checkRemove('tim', 'tim', team)!, /yourself/);
   assert.match(checkRemove('tim', 'nobody', team)!, /not on this server/);
   assert.match(checkRemove('ana', 'tim', [{ id: 'tim', admin: true }, { id: 'ana', admin: false }])!, /at least one admin/);
+});
+
+test('parseAddStatus: the step only while running, and only a known one', () => {
+  assert.equal(parseAddStatus(JSON.stringify({ state: 'running', step: 'gateway' })).step, 'gateway');
+  assert.equal(parseAddStatus(JSON.stringify({ state: 'running', step: 'rm -rf' })).step, undefined);
+  assert.equal(parseAddStatus(JSON.stringify({ state: 'done', step: 'invite' })).step, undefined);
 });
 
 test('parseAddStatus: the kind of the last run', () => {
@@ -270,4 +291,25 @@ test('remove-person.sh: checks the id; a dry run changes nothing and says the ho
   const dry = spawnSync('bash', [REMOVE_SCRIPT, 'nobody-here-x', '--dry-run'], { encoding: 'utf8', env: { ...process.env, SKIP_SYSTEMD: '1' } });
   assert.equal(dry.status, 0, dry.stderr + dry.stdout);
   assert.match(dry.stdout, /userdel -r td-nobody-here-x/);
+});
+
+// add-person.sh needs root too; its dry run shows the fast path: the ACL and a bind instead of a restart, no engine.
+const ADD_SCRIPT = path.resolve(import.meta.dirname, '../scripts/add-person.sh');
+test('add-person.sh: grants the service the home by ACL and bind (no restart), installs no engine', { skip: noJq }, () => {
+  const dropins = fs.mkdtempSync(path.join(os.tmpdir(), 'td-dropin-'));
+  const dry = spawnSync('bash', [ADD_SCRIPT, 'zed-test', '--login', 'zed@example.com', '--no-gateway', '--dry-run'], {
+    encoding: 'utf8',
+    env: { ...process.env, SKIP_SYSTEMD: '1', TASKDESK_DROPIN_DIR: dropins },
+  });
+  assert.equal(dry.status, 0, dry.stderr + dry.stdout);
+  const out = dry.stdout;
+  assert.match(out, /setfacl -m u:taskdesk:rwX -m d:u:taskdesk:rwX \/home\/td-zed-test/);
+  assert.match(out, /ReadWritePaths=-\/home\/td-zed-test/);
+  assert.match(out, /would bind \/home\/td-zed-test into the running taskdesk\.service/);
+  // The ACL comes before the folders the person gets, so they inherit its default.
+  assert.ok(out.indexOf('setfacl') < out.indexOf('/home/td-zed-test/tmp'), 'ACL before ~/tmp');
+  assert.doesNotMatch(out, /claude\.ai\/install|Claude Code/);
+  assert.doesNotMatch(out, /install-server\.sh/);
+  assert.doesNotMatch(out, /person-gateway\.sh td-zed-test/, '--no-gateway leaves the gateway to people-request.sh');
+  assert.deepEqual(fs.readdirSync(dropins), [], 'a dry run writes nothing');
 });

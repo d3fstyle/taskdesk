@@ -5,10 +5,12 @@
 // - the request, written here into <data>/people/request.json (the service's own folder): who to add, already checked
 //   here. A path unit (deploy/taskdesk-people.path) starts deploy/taskdesk-people.service, which runs
 //   scripts/server/people-request.sh as root: it reads the file without following a link, checks every field again with
-//   its own rules, runs scripts/add-person.sh, then install-server.sh (the new person's home must be writable for the
-//   service, which restarts once) and, on a Taskdesk network server, makes the person's first invite link.
-// - the state, written by that script into /var/lib/taskdesk-people/status.json (root-owned, readable here): running,
-//   done (with the invite link on a Taskdesk network server) or failed (with the last lines of what went wrong).
+//   its own rules, runs scripts/add-person.sh (the account; the service gets the new home by ACL without a restart),
+//   scripts/person-gateway.sh and, on a Taskdesk network server, makes the person's first invite link. Seconds, no
+//   restart: the service reads people.json again when the status says done (invites.ts syncAddStatus).
+// - the state, written by that script into /var/lib/taskdesk-people/status.json (root-owned, readable here): running
+//   (with its step: account, gateway, invite), done (with the invite link on a Taskdesk network server) or failed (with
+//   the last lines of what went wrong).
 //
 // Who: an admin's own click (never an agent). The invite link is for the new person's first device: valid 30 minutes.
 //
@@ -119,6 +121,8 @@ export type AddStatus = {
   kind?: 'add' | 'remove';
   rid?: string;
   state?: AddState;
+  /** How far a running add got: the account (Linux user, access, people.json), the connector gateway, the invite link. */
+  step?: AddStep;
   id?: string;
   name?: string;
   /** A one-time invite link for the person's first device (Taskdesk network servers only). */
@@ -130,6 +134,8 @@ export type AddStatus = {
 };
 
 const STATES: AddState[] = ['running', 'done', 'failed'];
+export type AddStep = 'account' | 'gateway' | 'invite';
+const STEPS: AddStep[] = ['account', 'gateway', 'invite'];
 
 /** The status file as the root script writes it; anything odd in it is left out, never trusted as is. Pure. */
 export function parseAddStatus(text: string | null): AddStatus {
@@ -146,6 +152,7 @@ export function parseAddStatus(text: string | null): AddStatus {
   if (rid && /^[0-9a-f]{8,32}$/.test(rid)) out.rid = rid;
   if (raw.kind === 'add' || raw.kind === 'remove') out.kind = raw.kind;
   if (STATES.includes(raw.state as AddState)) out.state = raw.state as AddState;
+  if (out.state === 'running' && STEPS.includes(raw.step as AddStep)) out.step = raw.step as AddStep;
   const id = str(raw.id, 40);
   if (id && ID.test(id)) out.id = id;
   const name = str(raw.name, 60);

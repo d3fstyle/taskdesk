@@ -159,6 +159,15 @@ export function personByLogin(login: string): Person | undefined {
 export function reloadPeople(): void {
   state = load();
 }
+/** The same while the service runs, after root added a person (addperson.ts syncAddStatus): a shared server never
+ *  turns single-user on the way. A file that is gone for a moment (root's `install` replaces it by unlink and copy)
+ *  keeps the people read before; a file that does not parse keeps them too. Returns whether it read a new list. */
+export function reloadPeopleLive(): boolean {
+  const next = load();
+  if (state?.multiplayer && (!next.multiplayer || next.people.length === 0)) return false;
+  state = next;
+  return true;
+}
 
 /**
  * A person's own name, changed in the app (the welcome tour's first step, Settings › Profile, the move from their
