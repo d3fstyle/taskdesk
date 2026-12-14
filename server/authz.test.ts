@@ -9,6 +9,7 @@ import net from 'node:net';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { until } from './testuntil.ts';
 
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'td-authz-'));
 process.env.TASKDESK_DATA = data;
@@ -1016,12 +1017,7 @@ describe('service: Settings › Team adds a person in seconds, no restart, with 
     const pid = svc.child.pid;
     status({ rid, state: 'done', id: 'cara', name: 'Cara', code: ROOT_CODE });
     // The watch on root's status folder reads people.json: Cara signs in without anyone opening the Team page.
-    let me = 0;
-    for (let i = 0; i < 60 && me !== 200; i++) {
-      me = (await as('cara@taskdesk.invalid', 'GET', '/api/me')).status;
-      if (me !== 200) await new Promise((r) => setTimeout(r, 50));
-    }
-    assert.equal(me, 200, 'Cara is a person of the server now');
+    await until('Cara becomes a person of the server', async () => (await as('cara@taskdesk.invalid', 'GET', '/api/me')).status === 200);
     assert.equal(svc.child.pid, pid);
     assert.equal(svc.child.exitCode, null, 'the service did not restart');
     const cara = await row('cara');

@@ -65,8 +65,13 @@ export function register(router: Router) {
         if (!meshConfig()) return json(res, 409, { error: 'Invite links are for a server on the Taskdesk network. On this server the person signs in with their Tailscale login.' });
         if (!getPerson(id)) return json(res, 404, { error: 'This person is not on this server.' });
         await noteDevices(true);
+        if (!isAdmin(ctx)) return json(res, 403, { error: 'Only an admin changes people, with their own click.' });
+        if (!getPerson(id)) return json(res, 404, { error: 'This person is not on this server.' });
         if (!isInvited(id)) return json(res, 409, { error: 'This person has joined already. They make invite links for their other devices themselves.' });
         const r = await inviteCode(id);
+        if (!isAdmin(ctx)) return json(res, 403, { error: 'Only an admin changes people, with their own click.' });
+        if (!getPerson(id)) return json(res, 404, { error: 'This person is not on this server.' });
+        if (!isInvited(id)) return json(res, 409, { error: 'This person has joined already. They make invite links for their other devices themselves.' });
         if (!r.ok) return json(res, r.status, { error: r.error });
         const expires = Date.parse(r.expires);
         setInviteCode(id, r.code, expires);
@@ -105,6 +110,7 @@ export function register(router: Router) {
       const now = Date.now();
       const status = syncAddStatus(now);
       await noteDevices(mesh);
+      if (!isAdmin(ctx)) return json(res, 403, { error: 'Only an admin adds people, with their own click.' });
       const inv = invitedList();
       const invite = (id: string) => {
         const e = inv[id];
