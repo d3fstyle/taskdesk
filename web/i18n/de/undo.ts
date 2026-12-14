@@ -152,6 +152,8 @@ export const DE_UNDO: Record<string, string> = {
   'Changed the Mac guard': 'Mac-Wächter geändert',
   'Forgot the phone': 'Handy vergessen',
   'Gave Cua Driver a permission': 'Cua Driver eine Berechtigung erteilt',
+  "Changed a person's role": 'Rolle einer Person geändert',
+  'Removed a person from the server': 'Person vom Server entfernt',
   'Made an invite link': 'Einladungslink erstellt',
   'Removed a device': 'Gerät entfernt',
   'Stopped a shared link': 'Geteilten Link gestoppt',
