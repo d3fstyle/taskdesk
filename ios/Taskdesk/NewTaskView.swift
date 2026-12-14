@@ -793,7 +793,7 @@ struct BehaviorView: View {
                     }
                 }
             } header: { Text(tr(B.taskList)) } footer: {
-                Text(chipError ?? tr("Working: its own chip next to Needs you. Bots: off hides them for you, your Bots keep waking up. Only my tasks: no Mine / Everyone switch. On all your devices."))
+                Text(chipError ?? tr("Working: its own chip next to Needs you. Bots: off hides them for you, your Bots keep waking up. Only my sessions: no Mine / Everyone switch. On all your devices."))
             }
             Section {
                 if personal != nil {

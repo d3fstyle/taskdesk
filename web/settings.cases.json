@@ -32,20 +32,20 @@
       ] }
     ],
     "behavior": [
-      { "title": "Task list", "rows": [
-        { "label": "Working tasks in their own tab", "on": ["web", "ios", "android"] },
+      { "title": "Session list", "rows": [
+        { "label": "Working sessions in their own tab", "on": ["web", "ios", "android"] },
         { "label": "Show Bots" },
-        { "label": "Only my tasks" }
+        { "label": "Only my sessions" }
       ] },
       { "title": "Needs you", "rows": [
         { "label": "Sort by urgency" },
-        { "label": "Open the next task after a decision", "on": ["web", "ios", "android"] },
+        { "label": "Open the next session after a decision", "on": ["web", "ios", "android"] },
         { "label": "Scheduled runs decide what needs you" }
       ] },
-      { "title": "New tasks", "rows": [
+      { "title": "New sessions", "rows": [
         { "label": "Default folder" },
-        { "label": "Follow-ups in the same task" },
-        { "label": "Task names in the app's language", "on": ["web", "ios", "android"] }
+        { "label": "Follow-ups in the same session" },
+        { "label": "Session names in the app's language", "on": ["web", "ios", "android"] }
       ] },
       { "title": "Inbox", "on": ["web"], "why": "the Inbox is on the computer only", "rows": [
         { "label": "Inbox" },

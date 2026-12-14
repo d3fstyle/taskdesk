@@ -253,7 +253,7 @@ export const DE_UNDO: Record<string, string> = {
   "{name} off": "{name}: aus",
   "Started the new task {title}": "Neue Aufgabe {title} gestartet",
   "Forked {title}": "{title} abgezweigt",
-  "Open the next task after a decision": "Nach einer Entscheidung die nächste Aufgabe öffnen",
+  "Open the next session after a decision": "Nach einer Entscheidung die nächste Sitzung öffnen",
   "Bug report offers": "Angebote für Fehlerberichte",
   "Bring Taskdesk to the front": "Taskdesk nach vorne holen",
   "Keep awake for the server": "Wach halten für den Server",

@@ -73,18 +73,18 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "notifications", label: "Bring Taskdesk to the front when a task needs you", words: "focus raise window popup foreground", only: ["electron"] }, // i18n-ignore
   { section: "notifications", label: "Sound when a task needs you", words: "sound chime audio ding beep alert ping own custom mp3 upload" }, // i18n-ignore
   // Sessions
-  { section: "behavior", label: "Task list", words: "list order tabs bots" }, // i18n-ignore
-  { section: "behavior", label: "Working tasks in their own tab", group: "Task list", words: "show working separately working as its own tab active needs you working tabs split list own tab chip" }, // i18n-ignore
-  { section: "behavior", label: "Show Bots", group: "Task list", words: "bots agents hide" }, // i18n-ignore
-  { section: "behavior", label: "Only my tasks", group: "Task list", words: "mine everyone filter team", only: ["mp"] }, // i18n-ignore
+  { section: "behavior", label: "Session list", words: "list order tabs bots" }, // i18n-ignore
+  { section: "behavior", label: "Working sessions in their own tab", group: "Session list", words: "show working separately working as its own tab active needs you working tabs split list own tab chip" }, // i18n-ignore
+  { section: "behavior", label: "Show Bots", group: "Session list", words: "bots agents hide" }, // i18n-ignore
+  { section: "behavior", label: "Only my sessions", group: "Session list", words: "mine everyone filter team", only: ["mp"] }, // i18n-ignore
   { section: "behavior", label: "Needs you", words: "needs you urgency next decision scheduled runs quiet" }, // i18n-ignore
   { section: "behavior", label: "Sort by urgency", group: "Needs you", words: "smart order priority sort needs you order important top rank agent" }, // i18n-ignore
-  { section: "behavior", label: "Open the next task after a decision", group: "Needs you", words: "auto next inbox flow archive reminder decision" }, // i18n-ignore
+  { section: "behavior", label: "Open the next session after a decision", group: "Needs you", words: "auto next inbox flow archive reminder decision" }, // i18n-ignore
   { section: "behavior", label: "Scheduled runs decide what needs you", group: "Needs you", words: "quiet fyi bot workflow wake-up needs input notify interrupt low impact back to workflows" }, // i18n-ignore
-  { section: "behavior", label: "New tasks", words: "new task start folder follow-ups names language" }, // i18n-ignore
-  { section: "behavior", label: "Default folder", group: "New tasks", words: "folder project start automatic source repository working directory cwd standard" }, // i18n-ignore
-  { section: "behavior", label: "Follow-ups in the same task", group: "New tasks", words: "split new task same thread" }, // i18n-ignore
-  { section: "behavior", label: "Task names in the app's language", group: "New tasks", words: "task title name language english german deutsch rename" }, // i18n-ignore
+  { section: "behavior", label: "New sessions", words: "new task start folder follow-ups names language" }, // i18n-ignore
+  { section: "behavior", label: "Default folder", group: "New sessions", words: "folder project start automatic source repository working directory cwd standard" }, // i18n-ignore
+  { section: "behavior", label: "Follow-ups in the same session", group: "New sessions", words: "split new task same thread" }, // i18n-ignore
+  { section: "behavior", label: "Session names in the app's language", group: "New sessions", words: "task title name language english german deutsch rename" }, // i18n-ignore
   { section: "behavior", label: "Inbox", group: "Inbox", words: "mail triage chats drafts" }, // i18n-ignore
   { section: "behavior", label: "Undo send", group: "Inbox", words: "inbox mail send delay cancel take back seconds undo window gmail" }, // i18n-ignore
   { section: "behavior", label: "Bring in sessions", group: "Bring in sessions", words: "import sessions claude code codex antigravity take over move history conversations migrate" }, // i18n-ignore
