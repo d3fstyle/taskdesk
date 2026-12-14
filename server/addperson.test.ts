@@ -4,7 +4,7 @@ import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
-import { checkNewPerson, freeId, idFromName, parseAddStatus } from './addperson.ts';
+import { checkNewPerson, checkRemove, checkRoleChange, freeId, idFromName, parseAddStatus } from './addperson.ts';
 
 const people = [{ id: 'tim', name: 'Tim', logins: ['tim@example.com'] }, { id: 'ana', name: 'Ana', logins: ['ana@example.com'] }];
 
@@ -95,7 +95,7 @@ function run(req: unknown, opts: { mesh?: boolean; addFails?: boolean; people?: 
   fs.writeFileSync(path.join(data, 'people', 'request.json'), typeof req === 'string' ? req : JSON.stringify(req));
   const r = spawnSync('bash', [SCRIPT, data], {
     encoding: 'utf8',
-    env: { ...process.env, TASKDESK_PEOPLE_TEST: '1', TASKDESK_PEOPLE_STATE: state, TASKDESK_PEOPLE_ADD: add, TASKDESK_PEOPLE_INSTALL: install, TASKDESK_PEOPLE_MESH: mesh, TASKDESK_PEOPLE_ENV: env },
+    env: { ...process.env, TASKDESK_PEOPLE_TEST: '1', TASKDESK_PEOPLE_STATE: state, TASKDESK_PEOPLE_ADD: add, TASKDESK_PEOPLE_INSTALL: install, TASKDESK_PEOPLE_MESH: mesh, TASKDESK_PEOPLE_ENV: env, TASKDESK_PEOPLE_HOME: path.join(dir, 'home') },
   });
   const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
   const status = fs.existsSync(path.join(state, 'status.json')) ? JSON.parse(read(path.join(state, 'status.json'))) : null;
@@ -157,4 +157,117 @@ test('people-request.sh: nothing happens without a request file or with junk', {
   const { r, status } = run('not json at all');
   assert.notEqual(r.status, 0);
   assert.equal(status?.state, 'failed');
+});
+
+test('checkRoleChange: never your own role, never the last admin', () => {
+  const team = [{ id: 'tim', admin: true }, { id: 'ana', admin: false }, { id: 'bob', admin: true }];
+  assert.equal(checkRoleChange('tim', 'ana', true, team), null);
+  assert.equal(checkRoleChange('tim', 'bob', false, team), null);
+  assert.match(checkRoleChange('tim', 'tim', false, team)!, /your own role/);
+  assert.match(checkRoleChange('tim', 'tim', true, team)!, /your own role/);
+  assert.match(checkRoleChange('tim', 'nobody', true, team)!, /not on this server/);
+  assert.match(checkRoleChange('ana', 'tim', false, [{ id: 'tim', admin: true }, { id: 'ana', admin: false }])!, /at least one admin/);
+});
+
+test('checkRemove: never yourself, never the last admin', () => {
+  const team = [{ id: 'tim', admin: true }, { id: 'ana', admin: false }, { id: 'bob', admin: true }];
+  assert.equal(checkRemove('tim', 'ana', team), null);
+  assert.equal(checkRemove('tim', 'bob', team), null);
+  assert.match(checkRemove('tim', 'tim', team)!, /yourself/);
+  assert.match(checkRemove('tim', 'nobody', team)!, /not on this server/);
+  assert.match(checkRemove('ana', 'tim', [{ id: 'tim', admin: true }, { id: 'ana', admin: false }])!, /at least one admin/);
+});
+
+test('parseAddStatus: the kind of the last run', () => {
+  assert.equal(parseAddStatus(JSON.stringify({ kind: 'remove', state: 'done' })).kind, 'remove');
+  assert.equal(parseAddStatus(JSON.stringify({ kind: 'add', state: 'done' })).kind, 'add');
+  assert.equal(parseAddStatus(JSON.stringify({ kind: 'rm -rf', state: 'done' })).kind, undefined);
+});
+
+// The removal's root part (and the add's archived-home check), with stand-ins and a wrapper list of its own.
+function runRemove(req: unknown, opts: { people?: unknown; allow?: string; removeFails?: boolean; home?: string } = {}) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-people-rm-'));
+  const data = path.join(dir, 'data');
+  const state = path.join(dir, 'state');
+  fs.mkdirSync(path.join(data, 'people'), { recursive: true });
+  if (opts.home) fs.mkdirSync(path.join(dir, 'home', opts.home), { recursive: true });
+  fs.writeFileSync(path.join(data, 'people.json'), JSON.stringify(opts.people ?? { people: [{ id: 'tim', name: 'Tim', logins: ['tim@example.com'], admin: true }] }));
+  const allow = path.join(dir, 'people.allow');
+  fs.writeFileSync(allow, opts.allow ?? 'td-alice\ntd-bob\n');
+  const stub = (name: string, body: string) => {
+    const f = path.join(dir, name);
+    fs.writeFileSync(f, `#!/usr/bin/env bash\n${body}\n`, { mode: 0o755 });
+    return f;
+  };
+  const remove = stub('remove.sh', opts.removeFails ? 'echo "systemctl: boom"; exit 1' : `echo "removed $*" >> "${dir}/calls"`);
+  const add = stub('add.sh', `echo "added $*" >> "${dir}/calls"`);
+  const env = path.join(dir, 'env');
+  fs.writeFileSync(env, 'OTHER=1\n');
+  fs.writeFileSync(path.join(data, 'people', 'request.json'), JSON.stringify(req));
+  const r = spawnSync('bash', [SCRIPT, data], {
+    encoding: 'utf8',
+    env: { ...process.env, TASKDESK_PEOPLE_TEST: '1', TASKDESK_PEOPLE_STATE: state, TASKDESK_PEOPLE_REMOVE: remove, TASKDESK_PEOPLE_ADD: add, TASKDESK_PEOPLE_ALLOW: allow, TASKDESK_PEOPLE_ENV: env, TASKDESK_PEOPLE_HOME: path.join(dir, 'home') },
+  });
+  const read = (f: string) => (fs.existsSync(f) ? fs.readFileSync(f, 'utf8') : '');
+  const status = fs.existsSync(path.join(state, 'status.json')) ? JSON.parse(read(path.join(state, 'status.json'))) : null;
+  return { r, status, calls: read(path.join(dir, 'calls')), requestLeft: fs.existsSync(path.join(data, 'people', 'request.json')) };
+}
+const RM = { kind: 'remove', rid: 'abcd1234abcd1234', id: 'bob', name: 'Bob Brown' };
+
+test('people-request.sh: a removal runs remove-person.sh for a person the app took out of people.json', { skip: noTools }, () => {
+  const { r, status, calls, requestLeft } = runRemove(RM);
+  assert.equal(r.status, 0, r.stderr + r.stdout);
+  assert.equal(requestLeft, false);
+  assert.equal(calls.trim(), 'removed bob');
+  assert.equal(status.kind, 'remove');
+  assert.equal(status.state, 'done');
+  assert.equal(status.id, 'bob');
+});
+
+test('people-request.sh: refuses a removal of someone still on the server, of another account, or odd', { skip: noTools }, () => {
+  const refused = (req: unknown, opts: Parameters<typeof runRemove>[1], what: RegExp) => {
+    const { r, status, calls } = runRemove(req, opts);
+    assert.notEqual(r.status, 0, JSON.stringify(req));
+    assert.equal(status?.state, 'failed');
+    assert.match(status.message, what);
+    assert.equal(calls, '', 'remove-person.sh must not run');
+  };
+  refused({ ...RM, id: 'tim' }, {}, /still in people\.json/);
+  refused(RM, { allow: 'td-alice\n' }, /not one of the people/);
+  refused(RM, { allow: 'td-bobby\n' }, /not one of the people/);
+  refused({ ...RM, id: 'bob; rm -rf /' }, {}, /valid person id/);
+  refused({ ...RM, id: 'admin' }, {}, /reserved/);
+  refused({ ...RM, kind: 'delete-all' }, {}, /valid kind/);
+  refused({ ...RM, name: '--sudo' }, {}, /valid name/);
+  refused({ ...RM, rid: '../x' }, {}, /valid id/);
+});
+
+test('people-request.sh: a failing remove-person.sh ends as failed with its last lines', { skip: noTools }, () => {
+  const { r, status } = runRemove(RM, { removeFails: true });
+  assert.notEqual(r.status, 0);
+  assert.equal(status.kind, 'remove');
+  assert.equal(status.state, 'failed');
+  assert.match(status.message, /remove-person\.sh failed/);
+  assert.match(status.message, /systemctl: boom/);
+});
+
+test('people-request.sh: a new person never gets the home of someone removed earlier', { skip: noTools }, () => {
+  const { r, status, calls } = runRemove(REQ, { home: 'td-bob' });
+  assert.notEqual(r.status, 0);
+  assert.equal(status.kind, 'add');
+  assert.equal(status.state, 'failed');
+  assert.match(status.message, /removed earlier/);
+  assert.equal(calls, '');
+});
+
+// remove-person.sh itself needs root; a dry run as the test user shows what it would do and changes nothing.
+const REMOVE_SCRIPT = path.resolve(import.meta.dirname, '../scripts/remove-person.sh');
+test('remove-person.sh: checks the id; a dry run changes nothing and says the home stays', { skip: noJq }, () => {
+  const bad = spawnSync('bash', [REMOVE_SCRIPT, 'Bob; rm -rf /', '--dry-run'], { encoding: 'utf8' });
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /lower-case letters/);
+  assert.notEqual(spawnSync('bash', [REMOVE_SCRIPT, 'admin', '--dry-run'], { encoding: 'utf8' }).status, 0);
+  const dry = spawnSync('bash', [REMOVE_SCRIPT, 'nobody-here-x', '--dry-run'], { encoding: 'utf8', env: { ...process.env, SKIP_SYSTEMD: '1' } });
+  assert.equal(dry.status, 0, dry.stderr + dry.stdout);
+  assert.match(dry.stdout, /userdel -r td-nobody-here-x/);
 });

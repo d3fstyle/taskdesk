@@ -88,9 +88,14 @@ import kotlinx.serialization.Serializable
 
 /** Settings › Team (GET /api/people-admin): who is on this server and how far adding the last person got. */
 @Serializable data class AdminPerson(val id: String = "", val name: String = "", val admin: Boolean = false, val login: String = "")
+/** `kind`: what the last root run did, "add" (also when missing) or "remove". */
 @Serializable data class AddStatus(
-    val installed: Boolean = true, val rid: String? = null, val state: String? = null, val id: String? = null,
+    val installed: Boolean = true, val kind: String? = null, val rid: String? = null, val state: String? = null, val id: String? = null,
     val name: String? = null, val code: String? = null, val message: String? = null,
 )
-@Serializable data class PeopleAdmin(val people: List<AdminPerson> = emptyList(), val mesh: Boolean = false, val status: AddStatus = AddStatus())
+/** `me`: the admin who looks (no role change or Remove on their own row). */
+@Serializable data class PeopleAdmin(val people: List<AdminPerson> = emptyList(), val mesh: Boolean = false, val status: AddStatus = AddStatus(), val me: String? = null)
+/** POST /api/people-admin/:id {admin} and DELETE /api/people-admin/:id (the fields the page uses). */
+@Serializable data class PersonRole(val id: String = "", val admin: Boolean = false)
+@Serializable data class PersonRemoved(val id: String = "", val name: String = "", val rid: String? = null, val note: String? = null)
 @Serializable data class PersonAdded(val rid: String = "", val id: String = "")

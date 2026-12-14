@@ -98,6 +98,13 @@ export function mobileTokenFor(personId: string): string {
   return t;
 }
 
+/** A person removed from the server (removeperson.ts): their phone token goes, and the streams it let in end now. */
+export function dropMobileToken(personId: string): void {
+  if (!PERSON_ID.test(personId)) return;
+  fs.rmSync(path.join(TOKENS_DIR, personId), { force: true });
+  closeStreamsFor(personId);
+}
+
 /** Multiplayer: a token for every person in people.json (existing ones stay as they are). Never logs a token. */
 export function ensureMobileTokens(): void {
   if (!isMultiplayer()) return;
@@ -470,9 +477,10 @@ export function allowed(method: string, parts: string[]): boolean {
   // Settings › Agent browser (server mode): the network exit per site and the sites signed out after each task (the
   // route lets only an admin change the second list).
   if (parts[1] === 'browser' && parts.length === 3 && (parts[2] === 'routes' || parts[2] === 'sensitive')) return method === 'GET' || method === 'POST';
-  // Settings › Team (routes/peopleadmin.ts): the people of a shared server and adding one. Admins only, their own click
-  // (the route refuses others and agents).
+  // Settings › Team (routes/peopleadmin.ts): the people of a shared server, adding one, a person's role (POST /:id) and
+  // removing one (DELETE /:id). Admins only, their own click (the route refuses others and agents).
   if (parts[1] === 'people-admin' && parts.length === 2) return method === 'GET' || method === 'POST';
+  if (parts[1] === 'people-admin' && parts.length === 3) return method === 'POST' || method === 'DELETE';
   // The server browser: its status (is there one, which profiles) and a live view ticket. The route itself allows only
   // the person's own profile (ownedProfile), like on the web.
   if (parts[1] === 'browser') return (parts.length === 2 && method === 'GET') || (parts.length === 3 && parts[2] === 'ticket' && method === 'POST');

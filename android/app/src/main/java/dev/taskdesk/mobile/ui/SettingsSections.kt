@@ -57,6 +57,8 @@ import dev.taskdesk.mobile.api.MemoryState
 import dev.taskdesk.mobile.api.NameAnswer
 import dev.taskdesk.mobile.api.PeopleAdmin
 import dev.taskdesk.mobile.api.PersonAdded
+import dev.taskdesk.mobile.api.PersonRemoved
+import dev.taskdesk.mobile.api.PersonRole
 import dev.taskdesk.mobile.api.PersonRef
 import dev.taskdesk.mobile.api.SecretChecked
 import dev.taskdesk.mobile.api.SecretRow
@@ -1316,6 +1318,37 @@ internal fun AgentBrowserPage(call: SettingsCall, admin: Boolean, offline: Boole
 
 // ---- Team ----
 
+/** One person on Settings › Team: their role on the right; a tap on another person's row opens Make admin / Make
+ *  member and Remove from server…, which asks once more inside the list (no dialog). Never your own row, never the
+ *  last admin (the server refuses both too). */
+@Composable
+private fun PersonRow(
+    p: AdminPerson, mesh: Boolean, self: Boolean, lastAdmin: Boolean, enabled: Boolean, confirming: Boolean,
+    onRole: () -> Unit, onAskRemove: () -> Unit, onCancel: () -> Unit, onRemove: () -> Unit,
+) {
+    val pal = LocalPalette.current
+    var open by remember { mutableStateOf(false) }
+    val role = if (p.admin) tr("Admin") else tr("Member")
+    val title = p.name + (if (mesh) "" else " · ${p.login}")
+    Box {
+        if (self) InfoRow(title, role)
+        else SettingsRow(title, value = role, chevron = false, enabled = enabled) { open = true }
+        DropdownMenu(open, { open = false }, modifier = Modifier.align(Alignment.TopEnd)) {
+            DropdownMenuItem(text = { Text(if (p.admin) tr("Make member") else tr("Make admin")) }, enabled = !lastAdmin, onClick = { open = false; onRole() })
+            DropdownMenuItem(text = { Text(tr("Remove from server…"), color = pal.danger) }, enabled = !lastAdmin, onClick = { open = false; onAskRemove() })
+        }
+    }
+    if (confirming) {
+        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+            Text(tr("{name} can no longer sign in; their tasks and files stay on the server.", "name" to p.name), color = pal.ink, style = MaterialTheme.typography.bodyMedium)
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = onCancel, enabled = enabled) { Text(tr("Cancel")) }
+                TextButton(onClick = onRemove, enabled = enabled) { Text(tr("Remove"), color = pal.danger) }
+            }
+        }
+    }
+}
+
 /**
  * Settings › Team (admins of a shared server; web PeoplePage): the people on this server, and adding a person (a root
  * unit makes their Linux user; the page waits, then shows their one-time invite link on a Taskdesk network server).
@@ -1334,6 +1367,8 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
     var busy by remember { mutableStateOf(false) }
     var waiting by remember { mutableStateOf<String?>(null) }
     var shown by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
+    var confirming by remember { mutableStateOf<String?>(null) }
+    var acting by remember { mutableStateOf(false) }
     suspend fun load() {
         runCatching { call.read<PeopleAdmin>("/api/people-admin") }.onSuccess { r ->
             data = r; error = null
@@ -1356,6 +1391,25 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
                 .onFailure { error = it.message; busy = false }
         }
     }
+    // A person's role, and Remove from server (asked once more inside the row). The server has the same rules.
+    fun setRole(p: AdminPerson, makeAdmin: Boolean) {
+        error = null; acting = true
+        scope.launch {
+            runCatching { call.send<PersonRole>("/api/people-admin/${enc(p.id)}", mapOf("admin" to makeAdmin)) }
+                .onSuccess { note = Note(true, if (it.admin) tr("{name} is an admin now", "name" to p.name) else tr("{name} is a member now", "name" to p.name)); load() }
+                .onFailure { error = it.message }
+            acting = false
+        }
+    }
+    fun remove(p: AdminPerson) {
+        error = null; acting = true
+        scope.launch {
+            runCatching { call.send<PersonRemoved>("/api/people-admin/${enc(p.id)}", null, "DELETE") }
+                .onSuccess { confirming = null; note = Note(true, tr("{name} removed", "name" to p.name)); it.note?.let { n -> error = n }; load() }
+                .onFailure { error = it.message }
+            acting = false
+        }
+    }
     ColumnPage(tr(SettingsTree.section("people").key), onBack) {
         SetFoot(tr("Everyone who can sign in to this server. Each person has their own tasks, keys and connectors."))
         error?.let { NoteRow(Note(false, it)) }
@@ -1368,11 +1422,21 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
                 CodeBox(code) { clip.setText(AnnotatedString(code)); note = Note(true, tr("Code copied")) }
             } else SetFoot(tr("They open this server with their Tailscale login and see their own Taskdesk."))
         }
-        if (st?.state == "failed" && !busy) NoteRow(Note(false, tr("{name} could not be added.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
+        if (st?.state == "failed" && !busy && st.kind != "remove") NoteRow(Note(false, tr("{name} could not be added.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
+        if (st?.state == "failed" && st.kind == "remove") NoteRow(Note(false, tr("Removing {name} did not finish.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
 
         Head(tr(P.ON_SERVER))
         if (d == null) Plain(tr("Loading…"))
-        d?.let { dd -> dd.people.forEach { p: AdminPerson -> InfoRow(p.name + (if (dd.mesh) "" else " · ${p.login}"), if (p.admin) tr("admin") else "") } }
+        d?.let { dd ->
+            val admins = dd.people.count { it.admin }
+            dd.people.forEach { p: AdminPerson ->
+                PersonRow(
+                    p, dd.mesh, self = p.id == dd.me, lastAdmin = p.admin && admins <= 1, enabled = !acting && !offline,
+                    confirming = confirming == p.id,
+                    onRole = { setRole(p, !p.admin) }, onAskRemove = { confirming = p.id }, onCancel = { confirming = null }, onRemove = { remove(p) },
+                )
+            }
+        }
 
         Head(tr(P.ADD))
         SetFoot(if (d?.mesh == true) tr("They connect with a one-time invite link. No account of theirs is needed.") else tr("They sign in with their own Tailscale login."))

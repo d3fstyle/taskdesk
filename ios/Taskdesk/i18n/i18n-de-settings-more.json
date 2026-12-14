@@ -339,5 +339,15 @@
  "Network": "Netzwerk",
  "Developer tools": "Entwicklerwerkzeuge",
  "Where new tasks run": "Wo neue Aufgaben laufen",
- "Voice##settings section": "Spracheingabe"
+ "Voice##settings section": "Spracheingabe",
+ "Make admin": "Zum Admin machen",
+ "Make member": "Zum Mitglied machen",
+ "Member": "Mitglied",
+ "Remove from server…": "Vom Server entfernen…",
+ "Removing {name} did not finish.": "{name} wurde nicht fertig entfernt.",
+ "{name} can no longer sign in; their tasks and files stay on the server.": "{name} kann sich nicht mehr anmelden; Aufgaben und Dateien bleiben auf dem Server.",
+ "{name} is a member now": "{name} ist jetzt Mitglied",
+ "{name} is an admin now": "{name} ist jetzt Admin",
+ "{name} removed": "{name} entfernt",
+ "More for {label}": "Mehr für {label}"
 }

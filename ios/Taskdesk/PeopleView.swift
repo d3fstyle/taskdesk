@@ -3,7 +3,8 @@ import SwiftUI
 /// Settings › Team, admins of a shared server only, as the web's (web/People.tsx): who is on this server, and adding a
 /// person. The service cannot create Linux users, so Add leaves a request a root unit carries out (server/addperson.ts);
 /// the page polls until it is done and then shows the new person's first invite link (Taskdesk network) to send them.
-/// GET/POST /api/people-admin, admins only, never agents.
+/// GET/POST /api/people-admin, admins only, never agents. Each other person's row has a ⋯ menu: Make admin / Make
+/// member (POST /api/people-admin/:id) and Remove from server… (DELETE, confirmed inside the list).
 
 struct PeopleAdmin: Decodable, Equatable {
     struct Person: Decodable, Equatable, Identifiable { var id: String; var name: String; var admin: Bool; var login: String }
@@ -15,12 +16,17 @@ struct PeopleAdmin: Decodable, Equatable {
         var name: String?
         var code: String?
         var message: String?
+        /// What the last root run did: "add" (also when missing) or "remove".
+        var kind: String?
     }
     var people: [Person]
     var mesh: Bool
     var status: Status
+    /// The admin who looks: no role change or Remove on their own row.
+    var me: String?
 }
 private struct PersonAdded: Decodable { var rid: String }
+private struct PersonRemoved: Decodable { var note: String? }
 
 extension API {
     func peopleAdmin() async throws -> PeopleAdmin { try JSONDecoder().decode(PeopleAdmin.self, from: await send("/api/people-admin", timeout: 20)) }
@@ -29,6 +35,14 @@ extension API {
         var b: [String: Any] = ["name": name, "admin": admin]
         if let login { b["login"] = login }
         return try JSONDecoder().decode(PersonAdded.self, from: await send("/api/people-admin", method: "POST", body: b, timeout: 30)).rid
+    }
+    /// A person's role (POST /api/people-admin/:id); never your own, never the last admin (the server refuses both).
+    func setPersonAdmin(_ id: String, admin: Bool) async throws {
+        _ = try await send("/api/people-admin/\(id)", method: "POST", body: ["admin": admin], timeout: 20)
+    }
+    /// Remove from server (DELETE /api/people-admin/:id): a note when part of it is left to an admin on the server.
+    func removePerson(_ id: String) async throws -> String? {
+        try JSONDecoder().decode(PersonRemoved.self, from: await send("/api/people-admin/\(id)", method: "DELETE", timeout: 30)).note
     }
 }
 
@@ -42,6 +56,8 @@ struct PeopleView: View {
     @State private var busy = false
     @State private var waiting: String?
     @State private var shown: (name: String, code: String?)?
+    @State private var confirming: String?
+    @State private var acting = false
     private let timer = Timer.publish(every: 2.5, on: .main, in: .common).autoconnect()
     private typealias P = SettingsTree.People
 
@@ -75,22 +91,33 @@ struct PeopleView: View {
                     }
                 }
             }
-            if let data, data.status.state == "failed", !busy {
+            if let data, data.status.state == "failed", !busy, data.status.kind != "remove" {
                 Section {
                     Text(tr("{name} could not be added.", ["name": data.status.name ?? ""])).font(.subheadline.weight(.semibold)).foregroundStyle(.red)
                     if let m = data.status.message { Text(m).font(.caption.monospaced()).foregroundStyle(.secondary) }
                 }
             }
+            if let data, data.status.state == "failed", data.status.kind == "remove" {
+                Section {
+                    Text(tr("Removing {name} did not finish.", ["name": data.status.name ?? ""])).font(.subheadline.weight(.semibold)).foregroundStyle(.red)
+                    if let m = data.status.message { Text(m).font(.caption.monospaced()).foregroundStyle(.secondary) }
+                }
+            }
             Section(tr(P.onServer)) {
                 if let data {
+                    let admins = data.people.filter(\.admin).count
                     ForEach(data.people) { p in
-                        HStack {
-                            VStack(alignment: .leading, spacing: 2) {
-                                Text(p.name)
-                                if !data.mesh { Text(p.login).font(.caption).foregroundStyle(.secondary) }
+                        personRow(p, mesh: data.mesh, isSelf: p.id == data.me, lastAdmin: p.admin && admins <= 1)
+                        if confirming == p.id {
+                            // Remove asks once more inside the list, no dialog: one sentence, Cancel, a red Remove.
+                            VStack(alignment: .leading, spacing: 8) {
+                                Text(tr("{name} can no longer sign in; their tasks and files stay on the server.", ["name": p.name])).font(.subheadline)
+                                HStack {
+                                    Spacer()
+                                    Button(tr("Cancel")) { confirming = nil }.buttonStyle(.borderless).disabled(acting)
+                                    Button(tr("Remove"), role: .destructive) { Task { await remove(p) } }.buttonStyle(.borderless).disabled(acting)
+                                }
                             }
-                            Spacer()
-                            if p.admin { Text(tr("admin")).foregroundStyle(.secondary) }
                         }
                     }
                 } else if error == nil {
@@ -120,6 +147,55 @@ struct PeopleView: View {
         .task { await load() }
         .refreshable { await load() }
         .onReceive(timer) { _ in if busy { Task { await load() } } }
+    }
+
+    /// One person: name (and login on a Tailscale server), the role, and for the others a ⋯ menu with Make admin /
+    /// Make member and Remove from server…. Never your own row, never the last admin (the server refuses both too).
+    @ViewBuilder private func personRow(_ p: PeopleAdmin.Person, mesh: Bool, isSelf: Bool, lastAdmin: Bool) -> some View {
+        HStack {
+            Text(mesh ? p.name : "\(p.name) · \(p.login)").lineLimit(1)
+            Spacer()
+            Text(p.admin ? tr("Admin") : tr("Member")).foregroundStyle(.secondary)
+            if !isSelf {
+                Menu {
+                    Button(p.admin ? tr("Make member") : tr("Make admin")) { Task { await setRole(p, admin: !p.admin) } }.disabled(lastAdmin)
+                    Button(tr("Remove from server…"), role: .destructive) { confirming = p.id }.disabled(lastAdmin)
+                } label: {
+                    Image(systemName: "ellipsis.circle").accessibilityLabel(tr("More for {label}", ["label": p.name]))
+                }
+                .disabled(acting)
+            }
+        }
+    }
+
+    private func setRole(_ p: PeopleAdmin.Person, admin: Bool) async {
+        guard let api = store.api else { return }
+        error = nil
+        acting = true
+        defer { acting = false }
+        do {
+            try await api.setPersonAdmin(p.id, admin: admin)
+            store.show(admin ? tr("{name} is an admin now", ["name": p.name]) : tr("{name} is a member now", ["name": p.name]), undo: nil, reopen: nil)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
+    }
+
+    private func remove(_ p: PeopleAdmin.Person) async {
+        guard let api = store.api else { return }
+        error = nil
+        acting = true
+        defer { acting = false }
+        do {
+            let note = try await api.removePerson(p.id)
+            confirming = nil
+            if let note { self.error = note }
+            store.show(tr("{name} removed", ["name": p.name]), undo: nil, reopen: nil)
+            await load()
+        } catch {
+            self.error = error.localizedDescription
+        }
     }
 
     private var canAdd: Bool {

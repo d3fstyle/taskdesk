@@ -50,7 +50,7 @@ import { LOCAL_CTX, byAgent, type Ctx } from './ctx.ts';
 import { checksLocalCaller, ctxOfCaller, forwardedHost, fromThisMachine, localRefused, resolveCtx, viaUnixSocket, withLocalCaller } from './identity.ts';
 import { callerOf, ownCgroup, type Rules, unixCallerKnown, unixCallerOf } from './localcaller.ts';
 import { profileDir as macChromeProfile } from './macbrowser.ts';
-import { getPerson, isMultiplayer, listPeople, personByLogin } from './people.ts';
+import { getPerson, isMultiplayer, listPeople, onPersonRemoved, personByLogin } from './people.ts';
 import { asPerson } from './settings.ts';
 import { MCP_TOKEN_HEADER, can, canAttachTerminal, isAdmin, mcpAllowed, visibleTo } from './authz.ts';
 import { PREVIEW_PREFIX, servePreview } from './preview.ts';
@@ -525,7 +525,11 @@ const wss = new WebSocketServer({ noServer: true });
 const browserWss = new WebSocketServer({ noServer: true, maxPayload: 1024 * 1024 });
 /** The app windows with the person each one belongs to. */
 const clients = new Map<import('ws').WebSocket, Ctx>();
-const ownerOf = (taskId: string) => getTask(taskId)?.owner;
+// A person removed from the server (Settings › Team): their open windows get no more live messages.
+onPersonRemoved((id) => {
+  for (const [c, ctx] of clients) if (ctx.person === id) c.close(4003, 'removed');
+});
+const ownerOf =(taskId: string) => getTask(taskId)?.owner;
 // Hook for live messages: a message with a `person` field goes to that person only; `ui` to the task's owner
 // (authz.ts visibleTo). Terminals and the browser live view have their own sockets, checked below.
 /** The slash-command list each task's live message last carried. A task changes many times a turn (its Now line,

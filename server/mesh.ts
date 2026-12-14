@@ -189,6 +189,28 @@ export async function removeDevice(ctx: Ctx, id: string): Promise<boolean> {
   return true;
 }
 
+/**
+ * A person removed from the server (removeperson.ts): every device of theirs leaves the network, then their Headscale
+ * user goes too, with any invite key not used yet. Returns how many devices left. No network here: 0. The caller
+ * (an admin's own click) is checked by the route; the root part (scripts/remove-person.sh) does the same again.
+ */
+export async function removePersonDevices(personId: string): Promise<number> {
+  if (!meshConfig() || !/^[a-z0-9][a-z0-9-]{0,62}$/.test(personId)) return 0;
+  const user = meshLogin(personId);
+  const nodes = ((await headscale(['nodes', 'list'])) as HsNode[] | null) ?? [];
+  let n = 0;
+  for (const node of nodes) {
+    if (node.user?.name !== user || !/^\d+$/.test(String(node.id))) continue;
+    await headscale(['nodes', 'delete', '--identifier', String(node.id)]);
+    n++;
+  }
+  // The user with its keys: an invite link made in the last 30 minutes can no longer join. Best effort (older
+  // Headscale versions name the flag differently); without the person in people.json a device signs in as nobody anyway.
+  const id = await userId(user, false).catch(() => null);
+  if (id) await headscale(['users', 'destroy', '--identifier', id]).catch(() => {});
+  return n;
+}
+
 /** A public SSH host key line we pass on: "<type> <base64>", nothing else (no comment, no options). */
 const HOST_KEY = /^(ssh-ed25519|ecdsa-sha2-nistp(256|384|521)|ssh-rsa) [A-Za-z0-9+/]+={0,3}$/;
 

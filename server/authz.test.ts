@@ -897,6 +897,61 @@ describe('service: single-user stays as before', () => {
   });
 });
 
+describe('service: Settings › Team changes people (role, remove)', () => {
+  let svc: Awaited<ReturnType<typeof startService>>;
+  let stateDir: string;
+  before(async () => {
+    stateDir = fs.mkdtempSync(path.join(os.tmpdir(), 'td-az-team-state-'));
+    serviceDirs.push(stateDir);
+    // The root side counts as set up: the status folder and <data>/people exist, so a removal leaves its request.
+    svc = await startService('team', true, { TASKDESK_PEOPLE_STATUS: path.join(stateDir, 'status.json') });
+    fs.mkdirSync(path.join(svc.td, 'people'), { recursive: true });
+  });
+  after(() => void svc?.child.kill('SIGKILL'));
+  const as = (login: string, method: string, p: string, body?: unknown) =>
+    req({ socketPath: svc.sock }, method, p, { 'x-forwarded-host': 'localhost', 'x-taskdesk': '1', 'Tailscale-User-Login': login }, body);
+  const onFile = () => (JSON.parse(fs.readFileSync(path.join(svc.td, 'people.json'), 'utf8')) as { people: { id: string; admin: boolean }[] }).people;
+
+  test('only an admin, never their own role, never the last admin', async () => {
+    assert.equal((await as('bob@example.com', 'POST', '/api/people-admin/ann', { admin: false })).status, 403, 'a member changes nobody');
+    assert.equal((await as('bob@example.com', 'DELETE', '/api/people-admin/ann')).status, 403);
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/ann', { admin: false })).status, 409, 'not your own role');
+    assert.equal((await as('ann@example.com', 'DELETE', '/api/people-admin/ann')).status, 409, 'not yourself');
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/bob', { admin: 'yes' })).status, 400);
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/nobody', { admin: true })).status, 404);
+    assert.deepEqual(onFile().map((p) => [p.id, p.admin]), [['ann', true], ['bob', false]], 'nothing changed');
+  });
+
+  test('a role change is written to people.json and counts at once', async () => {
+    const r = await as('ann@example.com', 'POST', '/api/people-admin/bob', { admin: true });
+    assert.equal(r.status, 200, r.body);
+    assert.deepEqual(r.json(), { id: 'bob', admin: true });
+    assert.deepEqual(onFile().map((p) => [p.id, p.admin]), [['ann', true], ['bob', true]]);
+    // Bob is an admin now: he sees the page and may make Ann a member (he stays the one admin).
+    assert.equal((await as('bob@example.com', 'GET', '/api/people-admin')).status, 200);
+    assert.equal((await as('bob@example.com', 'POST', '/api/people-admin/ann', { admin: false })).status, 200);
+    assert.equal((await as('ann@example.com', 'GET', '/api/people-admin')).status, 403, 'Ann is a member now');
+    assert.equal((await as('ann@example.com', 'POST', '/api/people-admin/bob', { admin: false })).status, 403);
+  });
+
+  test('remove: out of people.json at once, tasks kept, root gets the rest as a request', async () => {
+    const r = await as('bob@example.com', 'DELETE', '/api/people-admin/ann');
+    assert.equal(r.status, 200, r.body);
+    const out = r.json();
+    assert.equal(out.id, 'ann');
+    assert.match(out.rid, /^[0-9a-f]{16}$/);
+    assert.deepEqual(onFile().map((p) => p.id), ['bob']);
+    const request = JSON.parse(fs.readFileSync(path.join(svc.td, 'people', 'request.json'), 'utf8'));
+    assert.deepEqual(request, { kind: 'remove', rid: out.rid, id: 'ann', name: 'Ann' });
+    // Ann signs in as nobody now; her task stays (admins can still open it).
+    assert.notEqual((await as('ann@example.com', 'GET', '/api/me')).status, 200);
+    assert.equal((await as('bob@example.com', 'GET', '/api/tasks/annt')).status, 200);
+    // The one admin left is never removed (also not by himself).
+    assert.equal((await as('bob@example.com', 'DELETE', '/api/people-admin/bob')).status, 409);
+    assert.deepEqual(onFile().map((p) => p.id), ['bob']);
+  });
+});
+
 after(() => {
   for (const d of serviceDirs) fs.rmSync(d, { recursive: true, force: true });
   fs.rmSync(sockDir, { recursive: true, force: true });

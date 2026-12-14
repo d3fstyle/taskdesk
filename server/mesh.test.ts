@@ -9,7 +9,7 @@ import path from 'node:path';
 const data = fs.mkdtempSync(path.join(os.tmpdir(), 'td-mesh-'));
 after(() => fs.rmSync(data, { recursive: true, force: true }));
 process.env.TASKDESK_DATA = data;
-const { joinCode, joinedWithOwnCode, meshConfig, meshDevices, removeDevice, personOfMeshLogin, setHeadscaleForTest, meshLogin, notAPersonText } = await import('./mesh.ts');
+const { joinCode, joinedWithOwnCode, meshConfig, meshDevices, removeDevice, removePersonDevices, personOfMeshLogin, setHeadscaleForTest, meshLogin, notAPersonText } = await import('./mesh.ts');
 const { reloadPeople, personByLogin } = await import('./people.ts');
 
 const person = (id: string, logins: string[], port: number) => ({
@@ -140,6 +140,18 @@ test('devices: only my own untagged nodes; I can remove only those', async () =>
   assert.ok(!hs.calls.some((c) => c[1] === 'delete'));
   assert.equal(await removeDevice(alice, '2'), true);
   assert.deepEqual(hs.calls.at(-1), ['nodes', 'delete', '--identifier', '2']);
+});
+
+test('removePersonDevices: every device of that person leaves, nobody else\'s; then their Headscale user', async () => {
+  const hs = fakeHeadscale();
+  hs.users.push({ id: 7, name: 'bob@taskdesk.invalid' });
+  assert.equal(await removePersonDevices('bob'), 1);
+  const deletes = hs.calls.filter((c) => c[1] === 'delete');
+  assert.deepEqual(deletes, [['nodes', 'delete', '--identifier', '3']]);
+  assert.deepEqual(hs.calls.at(-1), ['users', 'destroy', '--identifier', '7']);
+  assert.equal(await removePersonDevices('bob; rm -rf /'), 0);
+  delete process.env.TASKDESK_MESH_CONTROL;
+  assert.equal(await removePersonDevices('alice'), 0, 'no network here');
 });
 
 test('single-user server: the one person is "owner"', async () => {
