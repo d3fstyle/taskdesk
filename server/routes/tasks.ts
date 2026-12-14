@@ -1859,7 +1859,7 @@ export function register(router: Router) {
 
 /**
  * Takes a report to GitHub (docs/bug-reports.md, "On GitHub"): a new task of the person whose agent opens the issue
- * in the Taskdesk repo by its contribution guide and, when it can, a pull request with the fix. The report is the
+ * in the Taskdesk repo by its contribution guide. The report is the
  * masked one, without the screenshot (an issue cannot take it from here). `storedId`: an offered report, now marked.
  */
 export async function startGithubReport(ctx: Ctx, report: Report, from?: Task | null, storedId?: string, note = ''): Promise<{ task: string } | { error: string; status: number }> {

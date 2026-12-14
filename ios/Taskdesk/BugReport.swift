@@ -168,8 +168,8 @@ enum BugReport {
 
     /// The line above the sheet's buttons: what Take it to GitHub does.
     static func githubNote(repo: String?, signedIn: Bool) -> String {
-        var s = repo.map { tr("Preferred: an agent opens a public issue in {repo} by its contribution guide and, when it can, a pull request with the fix. You see the text before it posts.", ["repo": $0]) }
-            ?? tr("Preferred: an agent opens a public issue in the Taskdesk repository by its contribution guide and, when it can, a pull request with the fix. You see the text before it posts.")
+        var s = repo.map { tr("Preferred: an agent prepares a public issue in {repo} with steps to reproduce the problem. You see the text before it posts.", ["repo": $0]) }
+            ?? tr("Preferred: an agent prepares a public issue in the Taskdesk repository with steps to reproduce the problem. You see the text before it posts.")
         if !signedIn { s += " " + tr("It asks you to sign in to GitHub first.") }
         return s
     }
@@ -370,7 +370,7 @@ struct BugReportSheet: View {
         return b
     }
 
-    /// Take it to GitHub (the preferred way): a new task's agent opens the issue (and the fix). No screenshot and no
+    /// Take it to GitHub (the preferred way): a new task's agent prepares the issue. No screenshot and no
     /// email go along. The sheet closes and the new task opens.
     private func takeToGithub() async {
         guard let api = store.api else { return }

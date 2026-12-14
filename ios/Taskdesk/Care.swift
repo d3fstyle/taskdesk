@@ -65,7 +65,6 @@ enum CareRules {
 
     static var reports: [(id: String, label: String, tip: String)] { [
         ("issue", tr("Issue"), tr("A GitHub issue for each problem in Taskdesk itself, masked, after a search for the same one (default)")),
-        ("issue+pr", tr("Issue and fix"), tr("Also a pull request with the fix and a test from a fork or a worktree; never merged by itself")),
         ("off", tr("Off"), tr("Nothing leaves by itself; Report a bug still works")),
     ] }
 

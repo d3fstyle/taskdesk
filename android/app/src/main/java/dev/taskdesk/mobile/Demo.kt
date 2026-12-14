@@ -555,7 +555,7 @@ object Demo {
     /** The task "Take it to GitHub" starts; its id. */
     private fun githubTask(s: State, now: Long, text: String): String {
         val id = "t${++s.n}"
-        val prompt = "Take this bug report to GitHub: open an issue and, when you can, a pull request with the fix." + if (text.isBlank()) "" else "\n\n$text"
+        val prompt = "Prepare a public GitHub issue with steps to reproduce the bug." + if (text.isBlank()) "" else "\n\n$text"
         s.tasks.add(0, mutableMapOf("id" to id, "title" to "Bug report on GitHub", "cwd" to S + "taskdesk", "status" to "working", "busy" to true,
             "pending" to null, "updatedAt" to now, "now" to mutableMapOf("text" to "Searching for the same issue")))
         s.events[id] = mutableListOf(mutableMapOf("id" to "u${++s.n}", "at" to now, "kind" to "user", "text" to prompt, "by" to "person", "mode" to "continue"))
@@ -593,7 +593,7 @@ object Demo {
                 "id" to "r${++s.n}", "at" to now, "kind" to "done",
                 "summary" to "**Done.** This is the demo, so nothing ran. On your own Taskdesk an agent does the work on your computer or server and reports back here.",
                 "links" to listOf<Any>(), "todos" to mutableListOf<Obj>(),
-                "nextSteps" to listOf(mutableMapOf("label" to "Open a pull request", "kind" to "here"), mutableMapOf("label" to "Check it again tomorrow", "kind" to "remind", "at" to "tomorrow 9:00")),
+                "nextSteps" to if (t["title"] == "Bug report on GitHub") emptyList<Obj>() else listOf(mutableMapOf("label" to "Open a pull request", "kind" to "here"), mutableMapOf("label" to "Check it again tomorrow", "kind" to "remind", "at" to "tomorrow 9:00")),
             ))
             t.putAll(mapOf("busy" to false, "status" to "input", "pending" to "done", "now" to null, "preview" to "Done.", "updatedAt" to now))
         }

@@ -63,7 +63,7 @@ export type McpSettings = { rules: McpRule[]; default: string[] | null };
  *  own, on by default; the card's "Never ask" and ⌘K turn it off. Manual reports always work. */
 /** careRepair: the first failure of a scheduled job starts a repair turn in its task at once (care.ts). Each person's
  *  own, on by default. careReports: failures whose cause is in Taskdesk go upstream as a GitHub issue (`issue`,
- *  default), also with a fix PR (`issue+pr`), or not (`off`) (care.ts, docs/care.md). Each person's own. */
+ *  default), or off (`off`) (care.ts, docs/care.md). Each person's own. */
 export type GithubStar = 'dismissed' | 'starred' | null;
 /** timeZone: the person's current time zone ("America/Los_Angeles"), as their app reports it on start (web/App.tsx):
  *  scheduled jobs without a zone of their own run on its wall clock (cronzone.ts, #1170). null: not known yet (the server's). */

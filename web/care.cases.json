@@ -44,7 +44,6 @@
   ],
   "reports": [
     { "id": "issue", "label": "Issue" },
-    { "id": "issue+pr", "label": "Issue and fix" },
     { "id": "off", "label": "Off" }
   ]
 }

@@ -503,7 +503,7 @@ enum Demo {
 
     /// The task "Take it to GitHub" starts; its id.
     private static func githubTask(_ s: State, _ now: Double, _ text: String) -> String {
-        let prompt = "Take this bug report to GitHub: open an issue and, when you can, a pull request with the fix." + (text.isEmpty ? "" : "\n\n\(text)")
+        let prompt = "Prepare a public GitHub issue with steps to reproduce the bug." + (text.isEmpty ? "" : "\n\n\(text)")
         var t = newTask(s, now, prompt, dir + "taskdesk")
         t["title"] = "Bug report on GitHub"
         s.tasks[0] = t
@@ -520,7 +520,7 @@ enum Demo {
                 "id": "r\(s.n)", "at": now, "kind": "done",
                 "summary": "**Done.** This is the demo, so nothing ran. On your own Taskdesk an agent does the work on your computer or server and reports back here.",
                 "links": [Any](), "todos": [Any](),
-                "nextSteps": [["label": "Open a pull request", "kind": "here"], ["label": "Check it again tomorrow", "kind": "remind", "at": "tomorrow 9:00"]],
+                "nextSteps": t["title"] as? String == "Bug report on GitHub" ? [] : [["label": "Open a pull request", "kind": "here"], ["label": "Check it again tomorrow", "kind": "remind", "at": "tomorrow 9:00"]],
             ])
             s.tasks[i].merge(["busy": false, "status": "input", "pending": "done", "now": NSNull(), "preview": "Done.", "updatedAt": now]) { _, x in x }
         }

@@ -30,7 +30,7 @@ import { getProvider } from './providers.ts';
 
 export const SCHEMA = 'taskdesk.bug-report/1';
 export const DEFAULT_REPORT_URL = 'https://reports.taskdesk.dev/api/taskdesk-reports';
-/** Where an agent takes a report on GitHub (the preferred way): issues and pull requests of the open-source repo. */
+/** Where an agent takes a report on GitHub (the preferred way): issues of the open-source repo. */
 export const reportRepo = (env: Record<string, string | undefined> = process.env) => env.TASKDESK_REPORT_REPO?.trim() || 'taskdeskdev/taskdesk';
 export const TEXT_MAX = 5000;
 export const SCREENSHOT_MAX_BYTES = 1_500_000;
@@ -536,9 +536,9 @@ export function offerReport(taskId: string, source: Exclude<ReportSource, 'manua
   addEvent(taskId, {
     kind: 'ask',
     question: 'Report this error to the Taskdesk team?',
-    context: `${source === 'orchestrator' ? 'Taskdesk noticed a problem' : 'Taskdesk hit an error'}: ${short}\n\nOn GitHub (the preferred way) an agent opens a public issue in ${reportRepo()} by its contribution guide and, when it can, a pull request with the fix; it asks you to sign in to GitHub first if needed and shows you the text before it posts. Or send the report privately to the Taskdesk team. Either way it holds the error with its stack trace, the versions and this task's technical steps (no chat text), with keys, emails, names, addresses and hosts masked.`,
+    context: `${source === 'orchestrator' ? 'Taskdesk noticed a problem' : 'Taskdesk hit an error'}: ${short}\n\nOn GitHub (the preferred way) an agent prepares a public issue in ${reportRepo()} with steps to reproduce the problem; it asks you to sign in to GitHub first if needed and shows you the text before it posts. Or send the report privately to the Taskdesk team. Either way it holds the error with its stack trace, the versions and this task's technical steps (no chat text), with keys, emails, names, addresses and hosts masked.`,
     options: [
-      { label: 'Report it', reply: 'bug-github', description: `On GitHub: a new task opens an issue in ${reportRepo()} and, when it can, a pull request with the fix (public, shown to you first)` },
+      { label: 'Report it', reply: 'bug-github', description: `On GitHub: a new task drafts a public issue in ${reportRepo()} for you to review` },
       ...(reportUrl() ? [{ label: 'Send privately', reply: 'bug-send', description: 'Only to the Taskdesk team, not public', more: true }] : []),
       { label: 'See it first', reply: 'bug-look', description: 'Opens the report: what goes along, a screenshot and your note' },
       { label: 'Not now', reply: 'bug-no' },
@@ -573,7 +573,7 @@ export function offerDraft(taskId: string, kind: ReportKind, title: string, body
   const card = addEvent(taskId, {
     kind: 'ask',
     question: `Send this ${what} to the Taskdesk team on GitHub?`,
-    context: `**${t}**\n\n${b}\n\n---\n\nSend posts it as a public issue in ${reportRepo()} with your GitHub account, exactly as shown (keys, emails, names and hosts are masked). A new task posts it and, when it can, opens a pull request. To change it, write what to change.`,
+    context: `**${t}**\n\n${b}\n\n---\n\nSend posts it as a public issue in ${reportRepo()} with your GitHub account, exactly as shown (keys, emails, names and hosts are masked). A new task posts the issue. To change it, write what to change.`,
     options: [
       { label: 'Send', reply: 'report-send', description: `Post it in ${reportRepo()} (public)` },
       { label: 'Not now', reply: 'report-no', description: 'Nothing is posted' },

@@ -81,7 +81,7 @@ test('the posting task gets exactly the approved text, and no second card', () =
   assert.match(p, /> Also on the phone/);
   assert.match(p, /do not show it on another card/);
   assert.doesNotMatch(p, /before you post/);
-  assert.match(p, /Do not merge/);
+  assert.match(p, /Do not fork, edit code, or open a pull request/);
   assert.match(githubReportPrompt({ n: 'A', repo: 'r/r', kind: 'bug', note: '', report: '{}' }), /before you post/, 'the old flow is unchanged');
 });
 

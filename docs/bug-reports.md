@@ -3,23 +3,18 @@
 People report bugs and ideas to the Taskdesk team from every client, in a few seconds, and Taskdesk offers it by itself
 when it hits an error. Same feature on the web, the desktop app (Mac, Windows, Linux), the iPhone and Android.
 
-**GitHub is the preferred way.** Taskdesk is open source and built by agents, so a report works best as an issue in
-`taskdeskdev/taskdesk` (`TASKDESK_REPORT_REPO`) and, when the cause is in reach, a pull request with the fix: the
-project then improves itself. "Take it to GitHub" (the report sheet's main button) and "Report it" (the first
-option of an offer card, `bug-github`) start a new task of the person (`startGithubReport` in `routes/tasks.ts`,
-prompt `githubReportPrompt` in `prompts.ts`) with the masked report (no screenshot) and the person's words. Its agent
-signs the person in to GitHub when needed (a command card), follows CONTRIBUTING.md ("Report with your agent"):
-searches for the same issue, shows the issue text on a card before it posts, opens it with the template, and when it
-can, makes the fix in a fork or a worktree with a test and opens a pull request (`Fixes #…`); it never merges. When the
-person's memory or rules say issue only (no fix or pull request), or they say so in the task, it stops at the issue.
-It ends with report_done and the links, without a card asking whether to check back on the pull request later.
-The setup checklist's GitHub step says so too. Sending privately to the team (below) stays for what should not be public.
+**GitHub is the preferred way.** "Take it to GitHub" in the report sheet or "Report it" on an error card starts a
+report task with the masked report and the person's notes. The agent helps sign in when needed, checks for duplicates,
+and prepares an issue with reproduction steps, expected and actual behavior, versions and relevant masked errors.
+The person reviews the issue text before it is posted. If the issue already exists, they can review a comment with
+new information. The report task finishes with the link. Code contributions use the separate workflow in
+[CONTRIBUTING.md](../CONTRIBUTING.md#pull-requests). Private reports go directly to the team.
 
 **Nothing leaves without the person's click (on the sheet, an offer card or an agent's draft card), with one exception: the nightly care run.** Everything on this page waits for the
 person. The nightly care run reports failures whose cause is in Taskdesk itself on its own, with the same masked report
 and no screenshot: with the person's own GitHub login as a **public** issue in the same repo (a duplicate gets a comment
-instead; Issue and fix also opens a pull request), without one **privately** through the team's endpoint. That is on by
-default and switched in Settings › Maintenance › Report problems in Taskdesk (Issue, Issue and fix, Off). The person or their
+instead), without one **privately** through the team's endpoint. That is on by
+default and switched in Settings › Maintenance › Report problems in Taskdesk (Issue or Off). The person or their
 own sessions (their agents) change it, never another person of a shared server; Off stops both ways. The manual flows
 below do not change. Details: [care.md, "Report upstream"](care.md#4-report-upstream).
 

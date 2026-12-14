@@ -784,7 +784,7 @@ const rawApi = {
   setBugOffers: (on: boolean) => call<{ on: boolean }>('POST', '/api/settings/bug-offers', { on }),
   /** Settings › Maintenance (docs/care.md): updates, immediate repairs, upstream reports, the nightly care and the failure log. */
   care: () => call<CareStatus>('GET', '/api/care'),
-  /** The person's own care settings: `repair` on/off, `reports` issue | issue+pr | off, `nightly` on/off. */
+  /** The person's own care settings: `repair` on/off, `reports` issue | off, `nightly` on/off. */
   setCare: (body: { repair?: boolean; reports?: CareReports; nightly?: boolean }) => call<CareStatus>('POST', '/api/care/settings', body),
   /** "Explain" under an option of a question card or a next step of a done card: the agent explains it in the chat;
    *  nothing is picked and the card keeps its buttons. */

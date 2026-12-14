@@ -6320,7 +6320,7 @@ export function App() {
               </>
             )}
             <SetGroup title={tr("Bug reports")}>
-              <SetRow label={tr("Report a bug or share an idea")} tip={tr("Best on GitHub: an agent opens the issue and, when it can, the fix as a pull request. Or send it privately to the Taskdesk team; keys, emails, names and addresses are masked")}>
+              <SetRow label={tr("Report a bug or share an idea")} tip={tr("Review a public GitHub issue or send the report privately to the Taskdesk team. Keys, emails, names and addresses are masked.")}>
                 <Button size="sm" onClick={() => void openReport({})} kbd="⇧Q">
                   {tr("Report a bug")}</Button>
               </SetRow>

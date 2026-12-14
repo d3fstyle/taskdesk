@@ -262,8 +262,8 @@ export function BugReport({
           <p className="bug-github">
             {tn(
               gh && !gh.login
-                ? "{pref} A new task opens a public issue in {repo} and, when it can, a pull request with the fix; you see the text first and sign in to GitHub. The screenshot only goes along privately."
-                : "{pref} A new task opens a public issue in {repo} and, when it can, a pull request with the fix; you see the text first. The screenshot only goes along privately.",
+                ? "{pref} A new task prepares a public issue in {repo}; you see the text first and sign in to GitHub. The screenshot only goes along privately."
+                : "{pref} A new task prepares a public issue in {repo}; you see the text first. The screenshot only goes along privately.",
               { pref: <b>{tr("Preferred: GitHub.")}</b>, repo: <code>{gh?.repo ?? "taskdeskdev/taskdesk"}</code> }, // i18n-ignore
             )}
           </p>

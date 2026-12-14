@@ -57,7 +57,7 @@ import dev.taskdesk.mobile.Store
 /**
  * Report a bug (docs/bug-reports.md; the iPhone's and the web's sheet): Bug or Idea, what happened, an optional email for
  * a reply, what goes along (all on at first), "See what is sent", and the two ways out: "Take it to GitHub" (the
- * preferred one: a new task opens a public issue and, when it can, the fix; no screenshot) and "Send privately".
+ * preferred one: a new task prepares a public issue and, when it can, the fix; no screenshot) and "Send privately".
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -179,6 +179,6 @@ private fun Part(title: String, sub: String, on: Boolean, onChange: (Boolean) ->
 /** BugReports.githubNote in the app's language: one sentence per case. */
 private fun githubNoteText(repo: String?, github: String?): String {
     val r = repo?.takeIf { it.isNotBlank() } ?: BugReports.REPO
-    return if (github.isNullOrBlank()) tr("Preferred: an agent opens a public issue in {repo} by its contribution guide and, when it can, a pull request with the fix. You see the text before it posts. It asks you to sign in to GitHub first.", "repo" to r)
-    else tr("Preferred: an agent opens a public issue in {repo} by its contribution guide and, when it can, a pull request with the fix. You see the text before it posts.", "repo" to r)
+    return if (github.isNullOrBlank()) tr("Preferred: an agent prepares a public issue in {repo} with steps to reproduce the problem. You see the text before it posts. It asks you to sign in to GitHub first.", "repo" to r)
+    else tr("Preferred: an agent prepares a public issue in {repo} with steps to reproduce the problem. You see the text before it posts.", "repo" to r)
 }

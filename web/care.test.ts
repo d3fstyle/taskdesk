@@ -34,7 +34,7 @@ test("nightlyLine: off, not run yet, the last summary", () => {
 });
 
 test("the report choices: issue first (the default)", () => {
-  assert.deepEqual(REPORT_CHOICES.map((c) => c.id), ["issue", "issue+pr", "off"]);
+  assert.deepEqual(REPORT_CHOICES.map((c) => c.id), ["issue", "off"]);
 });
 
 // The shared cases: the phone apps run the same file (ios CareTests, Android CareTest). Change them together.

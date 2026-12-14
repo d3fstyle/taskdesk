@@ -16,7 +16,6 @@ object CareRules {
     /** id, label, tip; the web's REPORT_CHOICES. Label and tip in the app's language (a getter: they follow a change). */
     val reports: List<Triple<String, String, String>> get() = listOf(
         Triple("issue", tr("Issue"), tr("A GitHub issue for each problem in Taskdesk itself, masked, after a search for the same one (default)")),
-        Triple("issue+pr", tr("Issue and fix"), tr("Also a pull request with the fix and a test from a fork or a worktree; never merged by itself")),
         Triple("off", tr("Off"), tr("Nothing leaves by itself; Report a bug still works")),
     )
 
