@@ -257,11 +257,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   // Phone app
   { section: "phone", label: "Connect the phone app", words: "iphone android qr code pair connect scan testflight install", find: "Phone app" }, // i18n-ignore
   // People (People.tsx, admins of a shared server)
-  { section: "people", label: "People on this server", words: "people team members users admins list", only: ["mp"] }, // i18n-ignore
-  { section: "people", label: "Add a person", words: "invite new user teammate colleague member invite link join code login tailscale", only: ["mp"] }, // i18n-ignore
-  { section: "people", label: "Name", group: "Add a person", words: "person name new person", only: ["mp"] }, // i18n-ignore
-  { section: "people", label: "Tailscale login", group: "Add a person", words: "login email sign in new person", only: ["mp"] }, // i18n-ignore
-  { section: "people", label: "Admin", group: "Add a person", words: "admin new person may manage people accounts", only: ["mp"] }, // i18n-ignore
+  // Add person is the button next to the title: its row opens at the top of this list.
+  { section: "people", label: "People on this server", words: "people team members users admins list add person new user invite invite link join code teammate colleague login tailscale role member remove", only: ["mp"] }, // i18n-ignore
   // Telegram (Messenger.tsx)
   { section: "telegram", label: "Connect a bot", words: "telegram bot token botfather connect", find: "Connect a bot" }, // i18n-ignore
   { section: "telegram", label: "Bot token", group: "Connect a bot", words: "token key botfather" }, // i18n-ignore

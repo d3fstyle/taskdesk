@@ -386,15 +386,11 @@ enum SettingsTree {
     }
 
     /// Settings › Team (`PeopleView`), admins of a shared server only.
+    /// Add person is the button at the top right: its row opens at the top of this list.
     enum People {
         static let onServer = "People on this server" // i18n-ignore
-        static let add = "Add a person" // i18n-ignore
-        static let name = "Name" // i18n-ignore
-        static let login = "Tailscale login" // i18n-ignore
-        static let admin = "Admin" // i18n-ignore
         static let groups = [
             Group(title: onServer, rows: []),
-            Group(title: add, rows: [name, login, admin]),
         ]
     }
 

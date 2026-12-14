@@ -50,6 +50,7 @@ function archivedIds(): { id: string; name: string }[] {
 }
 
 export function register(router: Router) {
+  let removing = false;
   router.add(async (ctx, req, res, url) => {
     const { parts, method } = route(req, url);
     if (parts[0] !== 'api' || parts[1] !== 'people-admin' || parts.length < 2 || parts.length > 4 || (parts.length === 4 && parts[3] !== 'invite')) return false;
@@ -71,24 +72,31 @@ export function register(router: Router) {
         setInviteCode(id, r.code, expires);
         return json(res, 200, { code: r.code, expires });
       }
-      const members = listPeople().map((p) => ({ id: p.id, admin: p.admin }));
-      const known = members.some((p) => p.id === id);
       if (method === 'POST') {
         const body = (await readBody(req, 1024)) as { admin?: unknown };
+        // The sender's role may have changed while the body was being read.
+        if (!isAdmin(ctx)) return json(res, 403, { error: 'Only an admin changes people, with their own click.' });
         if (typeof body.admin !== 'boolean') return json(res, 400, { error: 'Say admin: true or false.' });
-        const why = checkRoleChange(ctx.person, id, body.admin, members);
-        if (why) return json(res, known ? 409 : 404, { error: why });
+        const why = checkRoleChange(ctx.person, id, body.admin, listPeople());
+        if (why) return json(res, getPerson(id) ? 409 : 404, { error: why });
         const p = setAdmin(id, body.admin);
         if (!p) return json(res, 500, { error: 'Taskdesk could not change people.json.' });
         return json(res, 200, { id: p.id, admin: p.admin });
       }
       if (method === 'DELETE') {
-        const why = checkRemove(ctx.person, id, members);
-        if (why) return json(res, known ? 409 : 404, { error: why });
-        const r = await removePerson(id);
-        if (!r.ok) return json(res, r.status, { error: r.error });
-        const { ok: _ok, ...out } = r;
-        return json(res, 200, out);
+        const why = checkRemove(ctx.person, id, listPeople());
+        if (why) return json(res, getPerson(id) ? 409 : 404, { error: why });
+        // Keep the root request slot available while removal is awaiting network cleanup.
+        if (removing) return json(res, 409, { error: 'Another change to the people on this server is running. Wait until it is done.' });
+        removing = true;
+        try {
+          const r = await removePerson(id);
+          if (!r.ok) return json(res, r.status, { error: r.error });
+          const { ok: _ok, ...out } = r;
+          return json(res, 200, out);
+        } finally {
+          removing = false;
+        }
       }
       return false;
     }
@@ -113,6 +121,8 @@ export function register(router: Router) {
     }
     if (method === 'POST') {
       const body = (await readBody(req, 4096)) as { name?: unknown; login?: unknown; admin?: unknown };
+      if (!isAdmin(ctx)) return json(res, 403, { error: 'Only an admin adds people, with their own click.' });
+      if (removing) return json(res, 409, { error: 'Another change to the people on this server is running. Wait until it is done.' });
       const status = addStatus();
       if (!status.installed) return json(res, 409, { error: 'This server cannot add people from the app yet: an admin runs scripts/install-server.sh once.' });
       // A run that never ended (the machine restarted under it) does not block for ever.

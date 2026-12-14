@@ -87,7 +87,14 @@ import kotlinx.serialization.Serializable
 @Serializable data class SensitiveSites(val sites: List<String> = emptyList(), val canEditSites: Boolean = false)
 
 /** Settings › Team (GET /api/people-admin): who is on this server and how far adding the last person got. */
-@Serializable data class AdminPerson(val id: String = "", val name: String = "", val admin: Boolean = false, val login: String = "")
+/** `invited`: added here and not joined yet (no sign-in, no device); `setup`: root is still at it ("account", "gateway",
+ *  "invite"); `invite`: their invite link while it is valid (Taskdesk network servers). */
+@Serializable data class AdminPerson(
+    val id: String = "", val name: String = "", val admin: Boolean = false, val login: String = "",
+    val invited: Boolean = false, val setup: String? = null, val invite: AdminInvite? = null,
+)
+/** An invite link and when it ends (ms). */
+@Serializable data class AdminInvite(val code: String = "", val expires: Double = 0.0)
 /** `kind`: what the last root run did, "add" (also when missing) or "remove". */
 @Serializable data class AddStatus(
     val installed: Boolean = true, val kind: String? = null, val rid: String? = null, val state: String? = null, val id: String? = null,

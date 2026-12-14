@@ -1,5 +1,10 @@
 package dev.taskdesk.mobile.ui
 
+import androidx.compose.animation.core.RepeatMode
+import androidx.compose.animation.core.animateFloat
+import androidx.compose.animation.core.infiniteRepeatable
+import androidx.compose.animation.core.rememberInfiniteTransition
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -32,6 +37,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.AnnotatedString
@@ -1318,28 +1324,62 @@ internal fun AgentBrowserPage(call: SettingsCall, admin: Boolean, offline: Boole
 
 // ---- Team ----
 
-/** One person on Settings › Team: their role on the right; a tap on another person's row opens Make admin / Make
- *  member and Remove from server…, which asks once more inside the list (no dialog). Never your own row, never the
- *  last admin (the server refuses both too). */
+/** What root is at while it sets a person up (the web's STEP_LABEL). */
+private val SETUP_STEPS = mapOf("account" to "Creating account…", "gateway" to "Setting up connectors…", "invite" to "Making invite link…") // i18n-ignore (English keys; tr translates)
+
+/** A text that softly pulses while Taskdesk waits (the web's Shimmer). */
+@Composable
+private fun Pulsing(text: String) {
+    val pal = LocalPalette.current
+    val a by rememberInfiniteTransition(label = "pulse").animateFloat(0.45f, 1f, infiniteRepeatable(tween(900), RepeatMode.Reverse), label = "alpha")
+    Text(text, color = pal.inkMuted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.alpha(a))
+}
+
+/** One person on Settings › Team: the step root is at, the invite (Invited, time left, Copy invite link or New link) or
+ *  the role on the right; a tap on another person's row opens New invite link (while invited), Make admin / Make member
+ *  and Remove from server…, which asks once more inside the list (no dialog). Never your own row, never the last admin
+ *  (the server refuses both too). */
 @Composable
 private fun PersonRow(
-    p: AdminPerson, mesh: Boolean, self: Boolean, lastAdmin: Boolean, enabled: Boolean, confirming: Boolean,
-    onRole: () -> Unit, onAskRemove: () -> Unit, onCancel: () -> Unit, onRemove: () -> Unit,
+    p: AdminPerson, mesh: Boolean, self: Boolean, lastAdmin: Boolean, enabled: Boolean, confirming: Boolean, now: Long,
+    onRole: () -> Unit, onAskRemove: () -> Unit, onCancel: () -> Unit, onRemove: () -> Unit, onCopy: (String) -> Unit, onNewInvite: () -> Unit,
 ) {
     val pal = LocalPalette.current
     var open by remember { mutableStateOf(false) }
-    val role = if (p.admin) tr("Admin") else tr("Member")
-    val title = p.name + (if (mesh) "" else " · ${p.login}")
+    val title = p.name + (if (mesh || p.login.isEmpty()) "" else " · ${p.login}")
+    val step = p.setup
+    if (step != null) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text(title, color = pal.ink, modifier = Modifier.weight(1f), maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Pulsing(tr(SETUP_STEPS[step] ?: "Creating account…")) // i18n-ignore
+        }
+        return
+    }
+    val live = p.invite?.takeIf { it.expires > now }
+    val role = if (p.invited) tr("Invited") else if (p.admin) tr("Admin") else tr("Member")
     Box {
         if (self) InfoRow(title, role)
         else SettingsRow(title, value = role, chevron = false, enabled = enabled) { open = true }
         DropdownMenu(open, { open = false }, modifier = Modifier.align(Alignment.TopEnd)) {
+            if (p.invited && mesh) DropdownMenuItem(text = { Text(tr("New invite link")) }, onClick = { open = false; onNewInvite() })
             DropdownMenuItem(text = { Text(if (p.admin) tr("Make member") else tr("Make admin")) }, enabled = !lastAdmin, onClick = { open = false; onRole() })
             DropdownMenuItem(text = { Text(tr("Remove from server…"), color = pal.danger) }, enabled = !lastAdmin, onClick = { open = false; onAskRemove() })
         }
     }
+    // Not joined yet, on a Taskdesk network server: the link with its time left, or a new one once it ran out.
+    if (p.invited && mesh) {
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            if (live != null) {
+                val min = maxOf(1L, kotlin.math.ceil((live.expires - now) / 60_000.0).toLong())
+                Text(tr("{n} min", "n" to min.toString()), color = pal.inkMuted, style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = { onCopy(live.code) }, enabled = enabled) { Text(tr("Copy invite link")) }
+            } else {
+                TextButton(onClick = onNewInvite, enabled = enabled) { Text(tr("New link")) }
+            }
+        }
+    }
     if (confirming) {
-        Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp)) {
+        Column(Modifier.fillMaxWidth().background(pal.danger.copy(alpha = 0.10f)).padding(horizontal = 16.dp, vertical = 8.dp)) {
             Text(tr("{name} can no longer sign in; their tasks and files stay on the server.", "name" to p.name), color = pal.ink, style = MaterialTheme.typography.bodyMedium)
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 TextButton(onClick = onCancel, enabled = enabled) { Text(tr("Cancel")) }
@@ -1350,8 +1390,10 @@ private fun PersonRow(
 }
 
 /**
- * Settings › Team (admins of a shared server; web PeoplePage): the people on this server, and adding a person (a root
- * unit makes their Linux user; the page waits, then shows their one-time invite link on a Taskdesk network server).
+ * Settings › Team (admins of a shared server; web PeoplePage): the people on this server and adding one. Add person
+ * (top right) opens one row at the top of the list: name, on a Tailscale server their login, Member or Admin, Add. A
+ * root unit makes their account in seconds, without a restart; the new person shows at once with the step it is at,
+ * then (Taskdesk network) Copy invite link with the time it is still valid.
  */
 @Composable
 internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit) {
@@ -1361,42 +1403,60 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
     var data by remember { mutableStateOf<PeopleAdmin?>(null) }
     var error by remember { mutableStateOf<String?>(null) }
     var note by remember { mutableStateOf<Note?>(null) }
+    var adding by remember { mutableStateOf(false) }
     var name by remember { mutableStateOf("") }
     var login by remember { mutableStateOf("") }
     var admin by remember { mutableStateOf(false) }
-    var busy by remember { mutableStateOf(false) }
-    var waiting by remember { mutableStateOf<String?>(null) }
-    var shown by remember { mutableStateOf<Triple<String, String, String?>?>(null) }
+    var sending by remember { mutableStateOf(false) }
     var confirming by remember { mutableStateOf<String?>(null) }
     var acting by remember { mutableStateOf(false) }
+    var settingUp by remember { mutableStateOf(emptySet<String>()) }
+    var now by remember { mutableStateOf(System.currentTimeMillis()) }
     suspend fun load() {
         runCatching { call.read<PeopleAdmin>("/api/people-admin") }.onSuccess { r ->
-            data = r; error = null
-            val st = r.status
-            if (waiting != null && st.rid == waiting && st.state == "done") { waiting = null; busy = false; shown = Triple(st.id ?: "", st.name ?: "", st.code); note = Note(true, tr("{name} added", "name" to (st.name ?: ""))) }
-            else if (waiting != null && st.rid == waiting && st.state == "failed") { waiting = null; busy = false }
-        // The service restarts once while the new person is set up: keep waiting, the next try gets through.
-        }.onFailure { if (waiting == null) error = it.message }
+            // Someone root just finished: say so once.
+            for (id in settingUp) {
+                val p = r.people.firstOrNull { it.id == id } ?: continue
+                if (p.setup == null) note = Note(true, if (p.invite != null) tr("Invite link for {name} ready", "name" to p.name) else tr("{name} added", "name" to p.name))
+            }
+            settingUp = r.people.filter { it.setup != null }.map { it.id }.toSet()
+            data = r; error = null; now = System.currentTimeMillis()
+        }.onFailure { error = it.message }
     }
     LaunchedEffect(Unit) { load() }
-    LaunchedEffect(busy) { while (busy) { delay(2500); load() } }
     val d = data
     val st = d?.status
-    val canAdd = d != null && st?.installed != false && name.isNotBlank() && (d.mesh || login.isNotBlank()) && !busy && !offline
+    val busy = d?.people?.any { it.setup != null } == true
+    // While root sets someone up: look every second. Otherwise the clock for the invite's time left.
+    LaunchedEffect(busy) { while (busy) { delay(1000); load() } }
+    LaunchedEffect(Unit) { while (true) { delay(15_000); now = System.currentTimeMillis() } }
+    val installed = d != null && st?.installed != false
+    val canAdd = installed && name.isNotBlank() && (d?.mesh == true || login.isNotBlank()) && !sending && !offline
+    fun closeAdd() { adding = false; name = ""; login = ""; admin = false }
     fun add() {
-        error = null; shown = null; busy = true
+        error = null; sending = true
         scope.launch {
             runCatching { call.send<PersonAdded>("/api/people-admin", buildMap { put("name", name); if (d?.mesh != true) put("login", login); put("admin", admin) }) }
-                .onSuccess { waiting = it.rid; name = ""; login = ""; admin = false }
-                .onFailure { error = it.message; busy = false }
+                .onSuccess { closeAdd(); load() }
+                .onFailure { error = it.message }
+            sending = false
         }
     }
-    // A person's role, and Remove from server (asked once more inside the row). The server has the same rules.
+    // A person's role, a new invite link, and Remove from server (asked once more inside the row). The server has the same rules.
     fun setRole(p: AdminPerson, makeAdmin: Boolean) {
         error = null; acting = true
         scope.launch {
             runCatching { call.send<PersonRole>("/api/people-admin/${enc(p.id)}", mapOf("admin" to makeAdmin)) }
                 .onSuccess { note = Note(true, if (it.admin) tr("{name} is an admin now", "name" to p.name) else tr("{name} is a member now", "name" to p.name)); load() }
+                .onFailure { error = it.message }
+            acting = false
+        }
+    }
+    fun newInvite(p: AdminPerson) {
+        error = null; acting = true
+        scope.launch {
+            runCatching { call.send<JsonObject>("/api/people-admin/${enc(p.id)}/invite") }
+                .onSuccess { note = Note(true, tr("Invite link for {name} ready", "name" to p.name)); load() }
                 .onFailure { error = it.message }
             acting = false
         }
@@ -1410,42 +1470,37 @@ internal fun PeoplePage(call: SettingsCall, offline: Boolean, onBack: () -> Unit
             acting = false
         }
     }
-    ColumnPage(tr(SettingsTree.section("people").key), onBack) {
+    ColumnPage(tr(SettingsTree.section("people").key), onBack, actions = {
+        if (d != null) Button(onClick = { if (adding) closeAdd() else adding = true }, enabled = installed && !offline) { Text(tr("Add person")) }
+    }) {
         SetFoot(tr("Everyone who can sign in to this server. Each person has their own tasks, keys and connectors."))
         error?.let { NoteRow(Note(false, it)) }
         NoteRow(note)
         if (d != null && st?.installed == false) NoteRow(Note(false, tr("This server cannot add people from the app yet. An admin runs scripts/install-server.sh once, with TASKDESK_MULTIPLAYER=1.")))
-        shown?.let { (_, n, code) ->
-            Head(tr("{name} is on this server", "name" to n))
-            if (code != null) {
-                SetFoot(tr("Send this invite link to {name} (valid once, for 30 minutes). They paste it into the Taskdesk desktop app on their computer. Keep it private: whoever uses it acts as {name}.", "name" to n))
-                CodeBox(code) { clip.setText(AnnotatedString(code)); note = Note(true, tr("Code copied")) }
-            } else SetFoot(tr("They open this server with their Tailscale login and see their own Taskdesk."))
-        }
-        if (st?.state == "failed" && !busy && st.kind != "remove") NoteRow(Note(false, tr("{name} could not be added.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
+        if (st?.state == "failed" && st.kind != "remove") NoteRow(Note(false, tr("{name} could not be added.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
         if (st?.state == "failed" && st.kind == "remove") NoteRow(Note(false, tr("Removing {name} did not finish.", "name" to (st.name ?: "")) + (st.message?.let { "\n$it" } ?: "")))
 
         Head(tr(P.ON_SERVER))
+        if (adding && d != null) {
+            Field(name, { name = it.take(40) }, tr("Name"), enabled = !sending, onDone = { if (canAdd) add() })
+            if (!d.mesh) Field(login, { login = it }, tr("Tailscale login"), "name@example.com", enabled = !sending, keyboard = KeyboardType.Email, onDone = { if (canAdd) add() })
+            PickRow(tr("Role"), if (admin) "admin" else "member", listOf("member" to tr("Member"), "admin" to tr("Admin")), enabled = !sending) { admin = it == "admin" }
+            Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
+                TextButton(onClick = { closeAdd() }) { Text(tr("Cancel")) }
+                Button(onClick = { add() }, enabled = canAdd) { Text(tr("Add")) }
+            }
+        }
         if (d == null) Plain(tr("Loading…"))
         d?.let { dd ->
-            val admins = dd.people.count { it.admin }
+            val admins = dd.people.count { it.admin && it.setup == null }
             dd.people.forEach { p: AdminPerson ->
                 PersonRow(
                     p, dd.mesh, self = p.id == dd.me, lastAdmin = p.admin && admins <= 1, enabled = !acting && !offline,
-                    confirming = confirming == p.id,
+                    confirming = confirming == p.id, now = now,
                     onRole = { setRole(p, !p.admin) }, onAskRemove = { confirming = p.id }, onCancel = { confirming = null }, onRemove = { remove(p) },
+                    onCopy = { code -> clip.setText(AnnotatedString(code)); note = Note(true, tr("Invite link copied")) }, onNewInvite = { newInvite(p) },
                 )
             }
-        }
-
-        Head(tr(P.ADD))
-        SetFoot(if (d?.mesh == true) tr("They connect with a one-time invite link. No account of theirs is needed.") else tr("They sign in with their own Tailscale login."))
-        Field(name, { name = it.take(40) }, tr(P.NAME), enabled = !busy, onDone = { if (canAdd) add() })
-        if (d != null && !d.mesh) Field(login, { login = it }, tr(P.LOGIN), "name@example.com", enabled = !busy, keyboard = KeyboardType.Email, onDone = { if (canAdd) add() })
-        SwitchRow(tr(P.ADMIN), tr("May add people, manage accounts and see other people's tasks"), admin, !busy) { admin = it }
-        if (busy) SetFoot(tr("Setting up {name}… this takes a minute, and Taskdesk restarts once.", "name" to (st?.name ?: tr("the person"))))
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), horizontalArrangement = Arrangement.End) {
-            Button(onClick = { add() }, enabled = canAdd) { Text(tr("Add person")) }
         }
     }
 }

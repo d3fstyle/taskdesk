@@ -23,13 +23,15 @@ export type PublishedPage = { key: string; title: string; at: number; url: strin
 
 /** Settings › Team: who is on this server, how they sign in and how far adding the last person got. */
 export type PeopleAdmin = {
-  people: { id: string; name: string; admin: boolean; login: string }[];
+  /** `invited`: added here and not joined yet (no sign-in, no device); `setup`: root is still at it (account, gateway,
+   *  invite link), they are not on the server yet; `invite`: their invite link while it is valid (network servers). */
+  people: { id: string; name: string; admin: boolean; login: string; invited?: boolean; setup?: 'account' | 'gateway' | 'invite'; invite?: { code: string; expires: number } }[];
   /** A Taskdesk network server: no login to type, the new person joins with a code. */
   mesh: boolean;
   /** The admin who looks (their own row has no role change or Remove). */
   me?: string;
   /** `kind`: what the last root run did; missing on runs from before removals existed (adding). */
-  status: { installed: boolean; kind?: 'add' | 'remove'; rid?: string; state?: 'running' | 'done' | 'failed'; id?: string; name?: string; code?: string; message?: string; at?: number };
+  status: { installed: boolean; kind?: 'add' | 'remove'; rid?: string; state?: 'running' | 'done' | 'failed'; step?: 'account' | 'gateway' | 'invite'; id?: string; name?: string; code?: string; message?: string; at?: number };
 };
 /** What removing a person did at once (server/removeperson.ts); `rid`: the root part to wait for. */
 export type PersonRemoved = { id: string; name: string; rid?: string; stopped: number; paused: number; devices: number; note?: string };
@@ -1159,6 +1161,8 @@ const rawApi = {
   addPerson: (body: { name: string; login?: string; admin?: boolean }) => call<{ rid: string; id: string }>('POST', '/api/people-admin', body),
   setPersonAdmin: (id: string, admin: boolean) => call<{ id: string; admin: boolean }>('POST', `/api/people-admin/${encodeURIComponent(id)}`, { admin }),
   removePerson: (id: string) => call<PersonRemoved>('DELETE', `/api/people-admin/${encodeURIComponent(id)}`),
+  /** A new invite link for a person who has not joined yet (Taskdesk network servers). */
+  newInvite: (id: string) => call<{ code: string; expires: number }>('POST', `/api/people-admin/${encodeURIComponent(id)}/invite`),
   meshRemove: (id: string) => call<{ ok: boolean }>('DELETE', `/api/mesh/devices/${encodeURIComponent(id)}`),
   meshShares: () => call<{ shares: MeshShare[] }>('GET', '/api/mesh/shares'),
   createMeshShare: (body: { port: number; label?: string; people?: string[] }) => call<{ share: MeshShare; path: string; link: string }>('POST', '/api/mesh/shares', body),

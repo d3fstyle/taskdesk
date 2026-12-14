@@ -349,5 +349,15 @@
  "{name} is a member now": "{name} ist jetzt Mitglied",
  "{name} is an admin now": "{name} ist jetzt Admin",
  "{name} removed": "{name} entfernt",
- "More for {label}": "Mehr für {label}"
+ "More for {label}": "Mehr für {label}",
+ "Role": "Rolle",
+ "Creating account…": "Konto wird angelegt…",
+ "Setting up connectors…": "Connectors werden eingerichtet…",
+ "Making invite link…": "Einladungslink wird erstellt…",
+ "Invited": "Eingeladen",
+ "Copy invite link": "Einladungslink kopieren",
+ "Invite link copied": "Einladungslink kopiert",
+ "Invite link for {name} ready": "Einladungslink für {name} bereit",
+ "New link": "Neuer Link",
+ "New invite link": "Neuer Einladungslink"
 }

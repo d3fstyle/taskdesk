@@ -330,5 +330,15 @@
   "{name} can no longer sign in; their tasks and files stay on the server.": "{name} kann sich nicht mehr anmelden; Aufgaben und Dateien bleiben auf dem Server.",
   "{name} is a member now": "{name} ist jetzt Mitglied",
   "{name} is an admin now": "{name} ist jetzt Admin",
-  "{name} removed": "{name} entfernt"
+  "{name} removed": "{name} entfernt",
+  "Role": "Rolle",
+  "Creating account…": "Konto wird angelegt…",
+  "Setting up connectors…": "Connectors werden eingerichtet…",
+  "Making invite link…": "Einladungslink wird erstellt…",
+  "Invited": "Eingeladen",
+  "Copy invite link": "Einladungslink kopieren",
+  "Invite link copied": "Einladungslink kopiert",
+  "Invite link for {name} ready": "Einladungslink für {name} bereit",
+  "New link": "Neuer Link",
+  "New invite link": "Neuer Einladungslink"
 }

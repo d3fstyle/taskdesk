@@ -279,12 +279,7 @@
       { "title": "Per task", "on": ["web", "ios", "android"], "rows": [] }
     ],
     "people": [
-      { "title": "People on this server", "rows": [] },
-      { "title": "Add a person", "rows": [
-        { "label": "Name" },
-        { "label": "Tailscale login" },
-        { "label": "Admin" }
-      ] }
+      { "title": "People on this server", "rows": [] }
     ]
   }
 }

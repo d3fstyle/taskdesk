@@ -388,15 +388,11 @@ object SettingsTree {
     }
 
     /** Settings › Team (PeoplePage), admins of a shared server. */
+    // Add person is the button at the top right: its row opens at the top of this list.
     object People {
         const val ON_SERVER = "People on this server"
-        const val ADD = "Add a person"
-        const val NAME = "Name"
-        const val LOGIN = "Tailscale login"
-        const val ADMIN = "Admin"
         val groups = listOf(
             Group(ON_SERVER, emptyList()),
-            Group(ADD, listOf(NAME, LOGIN, ADMIN)),
         )
     }
 

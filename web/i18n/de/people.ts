@@ -30,4 +30,17 @@ export const DE_PEOPLE: Record<string, string> = {
   '{name} is a member now': '{name} ist jetzt Mitglied',
   '{name} is an admin now': '{name} ist jetzt Admin',
   '{name} removed': '{name} entfernt',
+  // Add person (one row at the top of the list), the steps while root sets someone up, the invite link.
+  'Role': 'Rolle',
+  'An admin may add people, manage accounts and see other people\'s tasks': 'Ein Admin darf Personen hinzufügen, Konten verwalten und die Aufgaben anderer sehen',
+  'Creating account…': 'Konto wird angelegt…',
+  'Setting up connectors…': 'Connectors werden eingerichtet…',
+  'Making invite link…': 'Einladungslink wird erstellt…',
+  'Invited': 'Eingeladen',
+  'Copy invite link': 'Einladungslink kopieren',
+  'Invite link copied': 'Einladungslink kopiert',
+  'Invite link for {name} ready': 'Einladungslink für {name} bereit',
+  'New link': 'Neuer Link',
+  'New invite link': 'Neuer Einladungslink',
+  'The invite link is valid for this long': 'So lange ist der Einladungslink noch gültig',
 };
