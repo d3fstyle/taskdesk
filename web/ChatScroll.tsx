@@ -3,7 +3,7 @@
 // first view. Chat.tsx calls `follow()` where the person sends or picks something, so their own action brings them down.
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
-import { atBottom, cardTop, newSince } from "./chatscroll.ts";
+import { atBottom, cardTop, newSince, seenUpTo } from "./chatscroll.ts";
 import { isTyping } from "./typing.ts";
 import { isMacLike } from "./keys.ts";
 
@@ -13,14 +13,15 @@ import { useT } from "./i18n.ts";
 import { Button } from "./ui.tsx";
 import { I } from "./icons.tsx";
 
-type Ev = { kind: string; hidden?: unknown };
+type Ev = { id: string; kind: string; hidden?: unknown; local?: unknown };
 type Anchor = { el: Element; top: number };
 
 export function useChatScroll(scrollRef: RefObject<HTMLDivElement | null>, events: readonly Ev[] | undefined, cardId: string | null) {
   const stick = useRef(true);
   const anchor = useRef<Anchor | null>(null);
-  // The events there were when the person left the bottom (null: at the bottom). Counts the pill.
-  const [seen, setSeen] = useState<number | null>(null);
+  // The newest event when the person left the bottom (null: at the bottom). Counts the pill. Not one still on its way
+  // (`local`): the service's copy replaces it under another id.
+  const [seen, setSeen] = useState<string | null>(null);
   const evRef = useRef(events);
   evRef.current = events;
 
@@ -55,7 +56,7 @@ export function useChatScroll(scrollRef: RefObject<HTMLDivElement | null>, event
   const setStuck = useCallback((on: boolean) => {
     if (stick.current === on) return;
     stick.current = on;
-    setSeen(on ? null : (evRef.current?.length ?? 0));
+    setSeen(on ? null : ([...(evRef.current ?? [])].reverse().find((e) => !e.local)?.id ?? ""));
   }, []);
 
   const onScroll = useCallback(() => {
@@ -140,7 +141,7 @@ export function useChatScroll(scrollRef: RefObject<HTMLDivElement | null>, event
     };
   }, [toBottom]);
 
-  return { stick, onScroll, follow, toBottom, newCount: newSince(events ?? [], seen) };
+  return { stick, onScroll, follow, toBottom, newCount: newSince(events ?? [], seenUpTo(events ?? [], seen)) };
 }
 
 /** "2 new messages" in the middle above the reply box while the chat is scrolled up; a click goes to the newest. */

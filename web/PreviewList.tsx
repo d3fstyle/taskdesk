@@ -93,7 +93,7 @@ export function PreviewList({ task, current, onOpen, onBack }: { task: Task; cur
               const kind = previewKind(p.url);
               const thumb = previewThumb(p.url);
               return (
-                <Button variant="outline" size="sm" key={p.url} className={`pl-row pl-page${thumb ? " thumbed" : ""}${p.url === current ? " on" : ""}`} onClick={() => onOpen({ url: p.url, label: previewName(p) })} tip={`${tr("Open in the preview")}: ${p.url}`}>
+                <Button variant="outline" size="sm" key={p.url} className={`pl-row pl-page${p.url === current ? " on" : ""}`} onClick={() => onOpen({ url: p.url, label: previewName(p) })} tip={`${tr("Open in the preview")}: ${p.url}`}>
                   <span className="pl-ic">{thumb === "image" ? <I.image /> : kind === "file" ? <I.artifact /> : <I.globe />}</span>
                   <span className="pl-name">{name(p)}</span>
                   <span className="pl-sub">{detail(p.url)}</span>

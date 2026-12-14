@@ -688,6 +688,7 @@ function attach(ws: WebSocket, person: string | null, node: MacNode) {
     } catch {
       return;
     }
+    if (!m) return; // the JSON `null`: reading a field of it here would end the service
     if (m.t === 'hello' || m.t === 'stats') {
       conn.info = { ...conn.info, ...macInfo(m) };
       if (m.t === 'stats') rememberGuard(key, conn);

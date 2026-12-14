@@ -430,10 +430,10 @@ function createAgent({ server, platform = platformName(), host = os.hostname(), 
       let out = '';
       let late = false;
       const add = (d) => {
-        out = (out + d.toString()).slice(-OUTPUT_MAX * 2);
+        out = (out + d).slice(-OUTPUT_MAX * 2);
       };
-      p.stdout.on('data', add);
-      p.stderr.on('data', add);
+      p.stdout.setEncoding('utf8').on('data', add);
+      p.stderr.setEncoding('utf8').on('data', add);
       const t = setTimeout(() => {
         late = true;
         killTree(p, 'SIGTERM');

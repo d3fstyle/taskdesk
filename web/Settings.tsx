@@ -651,7 +651,7 @@ export function SetRow({ label, sub, status, tip, children }: { label: ReactNode
   );
 }
 
-/** A row that opens a page inside this section (Keys in Passwords and keys, Load in Usage and costs): its name, a
+/** A row that opens a page inside this section (Keys in Passwords and keys, Load in AI cost): its name, a
  *  short state under it and Open ›. The page itself gets a back link here (`parent` in its section). Pages inside a
  *  section instead of tabs over its title (docs/ui.md: the title always stands on top). */
 export function SubpageRow({ label, status, warn, keys, onOpen }: { label: string; status?: ReactNode; warn?: boolean; keys?: string; onOpen: () => void }) {

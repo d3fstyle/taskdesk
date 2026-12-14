@@ -145,8 +145,17 @@ test('save refuses: wrong type, no why for feedback, secrets, near duplicates (u
   store.save(fb)
   assert.throws(() => store.save({ ...fb, name: 'other-name', description: 'Merge Taskdesk PRs without asking once CI is green' }), /nearly the same: "merge-taskdesk-prs/)
   assert.equal(store.save({ ...fb, name: 'other-name', description: 'Merge Taskdesk PRs without asking once CI is green', new: true }).created, true)
+  assert.throws(() => store.save({ type: 'reference', description: 'Stripe key', body: 'Billing uses sk_live_' + 'a1B2c3D4'.repeat(3) }), /secret|Stripe key/i)
+  assert.ok(secretIn('restricted key: rk_test_' + 'a1B2c3D4'.repeat(3)))
+  assert.equal(secretIn('the column pk_user_account_relationship is the primary key'), null)
+  assert.equal(secretIn('push with github_pat_' + 'a1B2c3D4'.repeat(4) + '_' + 'e5F6g7H8'.repeat(4)), 'a GitHub token')
   assert.equal(secretIn('Tokens live in 1Password, item "Sentry"'), null)
   assert.ok(secretIn('password: hunter2hunter2'))
+  assert.equal(secretIn('prod db: postgres://app:S3cr3tPass99@db.example.com:5432/app'), 'a password in a connection string')
+  assert.equal(secretIn('cache is redis://:p4ssw0rdX@cache.example.com:6379/0'), 'a password in a connection string')
+  assert.equal(secretIn('DATABASE_URL=postgres://app:${DB_PASSWORD}@db/app'), null)
+  assert.equal(secretIn('local default is postgres://postgres:postgres@localhost:5432'), null)
+  assert.equal(secretIn('see https://example.com/a:b@c and mailto:team@example.com'), null)
 })
 
 test('forget moves to the trash with a tombstone; restore brings it back', () => {

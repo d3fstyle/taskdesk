@@ -44,7 +44,7 @@ export type Level = 'free' | 'approval' | 'never';
 export const LEVELS: Level[] = ['free', 'approval', 'never'];
 const RANK: Record<Level, number> = { free: 0, approval: 1, never: 2 };
 /** `secret`: a key that programs and agents use (an API key, a token, an OAuth client secret), not typed into a
- *  website: Settings › Keys, `taskdesk secret`, server/secrets.ts. Its one sealed field is `value`. */
+ *  website: Settings › Passwords and keys › Keys, `taskdesk secret`, server/secrets.ts. Its one sealed field is `value`. */
 export type Kind = 'login' | 'card' | 'note' | 'passkey' | 'secret';
 export type Field = 'username' | 'password' | 'otp' | 'notes' | 'card' | 'passkey' | 'value';
 const FIELDS: Field[] = ['username', 'password', 'otp', 'notes', 'card', 'passkey', 'value'];
@@ -89,7 +89,7 @@ export type SecretMeta = {
   /** When a new value replaced the one it had: an old copy on the kit's computer is stale (never read, deleted). */
   replaced?: number;
   /** The move found another value for this name in an older store (`from`) than the vaults keep: the person picks
-   *  (Settings › Keys shows it as needing them); a new value settles it. */
+   *  (Settings › Passwords and keys › Keys shows it as needing them); a new value settles it. */
   conflict?: { at: number; from: string };
 };
 
@@ -540,7 +540,7 @@ export function phoneVaultsOf(person: string) {
     keep: v.keep ?? null,
     from: v.from ?? null,
     // Secrets (kind `secret`) stay off the phones for now: their apps list and edit website items only, and a phone
-    // that does not know the kind must never turn one into a login. Settings › Keys on the web has them.
+    // that does not know the kind must never turn one into a login. Settings › Passwords and keys › Keys on the web has them.
     items: v.items.filter((i) => i.kind !== 'secret').map((i) => ({ id: i.id, kind: i.kind, title: i.title, urls: i.urls, hosts: i.hosts, folder: i.folder ?? null, last4: i.last4 ?? null, exp: i.exp ?? null, updatedAt: i.updatedAt, archived: !!i.archivedAt, versions: i.history?.length ?? 0, fields: i.fields })),
   }));
 }
@@ -883,7 +883,7 @@ export function overviewOf(person: string) {
     passkeys: live(v).filter((i) => i.kind === 'passkey').length,
     secrets: live(v).filter((i) => i.kind === 'secret').length,
     archived: v.items.length - live(v).length,
-    onPhone: !!v.keep,
+    onPhone: !!keepPhoneOf(person, v),
     onComputer: computersOf(person).some((m) => !!keepMacOf(person, v, m)),
     // Which computers hold it (their key codes): Your devices counts what only one computer holds.
     onComputers: computersOf(person).filter((m) => !!keepMacOf(person, v, m)).map((m) => keyCodeOf(m.publicKey)),
@@ -899,7 +899,7 @@ export function itemsOf(person: string, slug: unknown) {
     const t = readVaultToken(person, v.slug);
     priv = t ? keyOfToken(t).priv : null;
   }
-  // Secrets have a page of their own (Settings › Keys, server/secrets.ts).
+  // Secrets have a page of their own (Settings › Passwords and keys › Keys, server/secrets.ts).
   return v.items.filter((i) => i.kind !== 'secret').map((i) => itemView(i, priv ? (openField(person, v, priv, i, 'username') ?? '') : undefined)).sort((a, b) => a.title.localeCompare(b.title));
 }
 
@@ -1159,7 +1159,7 @@ export function agentChange(person: string, a: { op?: string; vault?: string; it
   }
   const it = v.items.find((i) => i.id === a.item_id && !i.archivedAt);
   if (!it) throw new Error('No such item in that vault (item_id from login_list).');
-  if (it.kind === 'secret') throw new Error(`"${it.title}" is a secret: use \`taskdesk secret set|rm ${it.secret?.name ?? ''}\`, or the person changes it in Settings › Keys.`);
+  if (it.kind === 'secret') throw new Error(`"${it.title}" is a secret: use \`taskdesk secret set|rm ${it.secret?.name ?? ''}\`, or the person changes it in Settings › Passwords and keys › Keys.`);
   if (it.kind !== 'login' && a.op !== 'delete') throw new Error(`"${it.title}" is a ${it.kind}, not a login: only the person changes it (Settings › Passwords and keys).`);
   if (a.op === 'edit') {
     // Where a login is filled and what it is called stay the person's: an agent that moves "Bank" to another site

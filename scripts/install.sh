@@ -408,6 +408,9 @@ else
   fi
 fi
 
+# The service runs the new version now; what follows (kit setup, Cua Driver) is its own step in the update panel.
+progress finishing
+
 # 3. Taskdesk's command line (kit/): it updates with this checkout. `taskdesk` on the PATH points here (also when
 # Taskdesk moved to its own copy); a Mac with saved choices gets its setup again (launchd jobs, hooks, connectors).
 TD_LINK="$HOME/.local/bin/taskdesk"

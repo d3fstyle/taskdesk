@@ -5,9 +5,23 @@ import {
   androidBuildOf, betaVersion, buildTags, desktopBuildOf, ciState, compareVersions, iosBuildOf, isGreen, newestBeta, newestStable,
   nextBetaNumber, nextMinor, nextPatch, parseVersion, pickBuild, playBuildFor, releaseChangelog, setPackageVersion, statusText, unreleasedEntries,
   marketingVersionOf, setMarketingVersion, versionLabel, versionGap, buildsLine, thanksLines, trunkTags,
-  betaDownloadNotes, isOff, pickStableBeta, retagAfterStable, reviewOutcome,
+  betaDownloadNotes, isOff, pickStableBeta, retagAfterStable, reviewedReleaseNotes, reviewOutcome,
 } from './release-lib.mjs'
 import { readFileSync } from 'node:fs'
+
+test('release notes must be reviewed for the full commit and tag before publication', () => {
+  const plan = { sha: 'a'.repeat(40), tag: 'v0.5.0-beta.4' }
+  const review = { ...plan, text: '\n## Changes\n\n- Detail\n' }
+  assert.equal(reviewedReleaseNotes(plan, review), '## Changes\n\n- Detail')
+  assert.throws(() => reviewedReleaseNotes(plan), /Provide the reviewed release notes/)
+  assert.throws(() => reviewedReleaseNotes(plan, { ...review, text: ' ' }), /Provide the reviewed release notes/)
+  assert.throws(() => reviewedReleaseNotes(plan, { ...review, tag: 'v0.5.0-beta.5' }), /must match/)
+  assert.throws(() => reviewedReleaseNotes(plan, { ...review, sha: plan.sha.slice(0, 7) }), /must match/)
+  assert.throws(() => reviewedReleaseNotes(plan, { ...review, sha: 'b'.repeat(40) }), /must match/)
+  for (const metadata of ['iPhone build: 9000.', 'Android: 8.0.0 (9000).', 'Platforms: server,desktop,ios', '<!-- desktop: desktop-v8.0.0 -->']) {
+    assert.throws(() => reviewedReleaseNotes(plan, { ...review, text: metadata }), /workflow adds it/)
+  }
+})
 
 test('versions: parse and order, a beta before its stable version', () => {
   assert.deepEqual(parseVersion('v0.3.1-beta.2'), { major: 0, minor: 3, patch: 1, beta: 2 })
@@ -223,9 +237,10 @@ test('desktop build: only the app of the promoted commit itself, with its macOS 
 })
 
 test('release notes: thanks every contributor once, A-Z, no bots; then the star sentence', () => {
+  const star = 'If this release helped you, [star Taskdesk on GitHub](https://github.com/taskdeskdev/taskdesk) so others can find it.'
   assert.equal(thanksLines(['zoe', 'dependabot[bot]', 'Alice', 'zoe', '', 'renovate-bot']),
-    'Thanks to everyone who contributed to this release: @Alice, @zoe.\n\nIf Taskdesk is useful to you, a star helps other people find it.')
-  assert.equal(thanksLines([]), 'If Taskdesk is useful to you, a star helps other people find it.')
+    `Thanks to everyone who contributed to this release: @Alice, @zoe.\n\n${star}`)
+  assert.equal(thanksLines([]), star)
 })
 
 test('release metadata records each opt-in and keeps the previous phone builds readable', async () => {

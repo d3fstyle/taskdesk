@@ -1,4 +1,4 @@
-import { ariaKeys, keyText, modKey } from "./keys.ts";
+import { ariaKeys, keyText, isPanelKey, modKey } from "./keys.ts";
 import { setCustomKeys, type KeyAction } from "./keymap.ts";
 import { KeybindingsPage } from "./Keybindings.tsx";
 import { keyAway } from "./surface.tsx";
@@ -103,6 +103,8 @@ import { CHANNEL_CHOICES, channelName, failureState, kindLabel, nightlyLine, REP
 import { behindNotice, UPDATE_COMMAND } from "./behind.ts";
 import { autoHideMs, ended, serverBefore, serverFeed, type ServerBefore, type UpdateFeed } from "./updateprogress.ts";
 import { Toast, type ToastState } from "./Toast.tsx";
+import { ClipToast } from "./ClipToast.tsx";
+import { CLIP_EVENT } from "./clipboard.ts";
 import { UpdatePanel } from "./UpdateProgress.tsx";
 import { AppsBox, appsToShow } from "./AppsBox.tsx";
 import { FEATURES, featureOfSection, featureOn, passwordsEntry, type Feature, type FeatureSettings } from "./features.ts";
@@ -148,7 +150,7 @@ import { BrowserNotify, WebPushRow, LinkWhere, NameField, ProfilePictureField, S
 import { appendStream, clearStream } from "./streamstore.ts";
 import { watchDictationEdits } from "./dictlearn.ts";
 import { history as undoHistory, isMuted, quote, record, recordCant, undoLast } from "./undo.ts";
-import { SideHide } from "./SideHide.tsx";
+import { SideHiddenRows, SideHide } from "./SideHide.tsx";
 import { readHidden, setHidden, SIDE_HIDDEN_KEY, SIDE_ROW_NAME, SIDE_ROWS, type SideRow } from "./sidehide.ts";
 import { canResume, KeptUnsent, patches, TaskActions, useOptimisticEvents, useOptimisticTasks } from "./optimistic.ts";
 import { doneInInbox, stepFromLeft, upNext } from "./inbox.ts";
@@ -783,12 +785,9 @@ export function App() {
     setFeatureSet((cur) => ({ ...cur, [f]: on }));
     void api.saveSettings({ features: { [f]: on } }).catch(() => {});
   };
-  // Passwords is off until a vault exists, but its page is always listed on a server (passwordsEntry, "Off"), else the
-  // first vault could never be made: whoever goes there (Settings, the setup checklist's "Open passwords", a link, ⌘K,
-  // an agent's "Settings › Passwords and keys") turns it on instead of landing on General.
+  // Passwords is off until a vault exists, but its page is always listed (passwordsEntry, "Off" on a server): Keys is a
+  // page inside it on every app, and the first vault is made there with the switch on top of the page.
   const pwEntry = passwordsEntry(server, passwordsOn);
-  /** Keys is a tab of Passwords and keys only while Passwords is on; else its own page. */
-  const keysTab = !!pwEntry && passwordsOn;
   // The Inbox and the messengers are the same: a module that is off has no page in the lists, so whoever goes there (a
   // link, the setup list, ⌘K, a key, an agent's "Settings › WhatsApp") turns it on: an off module is never a dead end.
   const routeSection = route.page === "settings" ? route.section : null;
@@ -796,7 +795,8 @@ export function App() {
   const routeFeatureOn = routeFeature ? featOn(routeFeature) : true;
   useEffect(() => {
     if (!featuresLoaded || !routeFeature || routeFeatureOn) return;
-    if (routeFeature === "passwords" && !server) return;
+    // Passwords and keys holds Keys too: opening the page to reach a key never turns Passwords on (its switch does).
+    if (routeFeature === "passwords") return;
     setFeature(routeFeature, true);
   }, [server, featuresLoaded, routeFeature, routeFeatureOn]); // eslint-disable-line react-hooks/exhaustive-deps
   // Multiplayer (people.json on a shared server): who I am and the other people. Single-user: nothing changes.
@@ -844,6 +844,7 @@ export function App() {
   // newly lands in Needs you.
   const [bringToFront, setBringToFront] = useState(false);
   const [voiceOn, setVoiceOn] = useState(true);
+  const [clipboardOn, setClipboardOn] = useState(true);
   const [showBots, setShowBots] = useState(true);
   // Sidebar rows hidden on this device (web/sidehide.ts): the eye button on a row's hover, ⌘K "Sidebar: hide …".
   const [sideHidden, setSideHidden] = useState<SideRow[]>(() => readHidden(store.get(SIDE_HIDDEN_KEY)));
@@ -909,7 +910,7 @@ export function App() {
   const loadNeedsRef = useRef(loadNeeds);
   loadNeedsRef.current = loadNeeds;
   useEffect(() => loadNeeds(), [brokenLogins, loadNeeds]);
-  // A key's name elsewhere (Connectors, AI providers) opens it on Settings › Keys (secretlink.tsx).
+  // A key's name elsewhere (Connectors, AI providers) opens it on Settings › Passwords and keys › Keys (secretlink.tsx).
   useEffect(() => {
     const on = () => setSettings("secrets");
     window.addEventListener(OPEN_SECRET, on);
@@ -945,6 +946,7 @@ export function App() {
         setFullContext(s.fullContext === true);
         setBringToFront(s.bringToFront === true);
         setVoiceOn(s.voice !== false);
+        setClipboardOn(s.clipboard !== false);
         setShowBots(s.bots !== false);
         // The UI language is the person's own (server); localStorage only makes the first paint right.
         if (s.language) setLang(langOf(s.language));
@@ -1950,6 +1952,21 @@ export function App() {
       });
   }, [voiceOn, flash]);
 
+  // "Agents may use the clipboard" (clipboard_set, server/clipboard.ts): each person's own, on all their devices.
+  const toggleClipboard = useCallback(() => {
+    const on = !clipboardOn;
+    record(tr(on ? "{name} on" : "{name} off", { name: tr("Agents may use the clipboard") }), () => togglesRef.current.toggleClipboard());
+    const say: typeof flash = isMuted() ? () => {} : flash;
+    setClipboardOn(on);
+    api
+      .setClipboard(on)
+      .then(() => say(on ? tr("Agents may put text into your clipboard.") : tr("Agents no longer put text into your clipboard.")))
+      .catch((e) => {
+        setClipboardOn(!on);
+        flash((e as Error).message);
+      });
+  }, [clipboardOn, flash]);
+
   // "Show Bots": each person's own; the caps are read again so the Bots UI comes or goes at once.
   const toggleShowBots = useCallback(() => {
     const on = !showBots;
@@ -1983,7 +2000,7 @@ export function App() {
   hideSideRowRef.current = hideSideRow;
   const sideShown = (row: SideRow) => !sideHidden.includes(row);
 
-  togglesRef.current = { toggleAwake, toggleOnlyMine, toggleAutoNext, toggleKeyHints, toggleSound, toggleBugOffers, toggleSameTask, toggleQuietFyi, toggleBringToFront, toggleVoice, toggleShowBots, toggleWorkingTab };
+  togglesRef.current = { toggleAwake, toggleOnlyMine, toggleAutoNext, toggleKeyHints, toggleSound, toggleBugOffers, toggleSameTask, toggleQuietFyi, toggleBringToFront, toggleVoice, toggleClipboard, toggleShowBots, toggleWorkingTab };
   const startNow = useCallback(
     (t: Task) =>
       api
@@ -2346,6 +2363,9 @@ export function App() {
         } else if (msg.type === "inbox") {
           // The Inbox changed (server/inbox.ts): the page and the sidebar's count read it again.
           window.dispatchEvent(new Event(INBOX_EVENT));
+        } else if (msg.type === "clipboard") {
+          // An agent's clipboard_set (server/clipboard.ts): ClipToast writes it (desktop app) or offers Copy (browser).
+          window.dispatchEvent(new CustomEvent(CLIP_EVENT, { detail: msg }));
         } else if (msg.type === "settings") {
           // My settings changed (server/settings.ts): read them again, so a change made elsewhere applies at once.
           window.dispatchEvent(new Event(SETTINGS_EVENT));
@@ -2632,6 +2652,11 @@ export function App() {
     if (creating) leaveListPage(true);
   }, [creating, selected]);
   const myBots = mp ? bots.filter((b) => b.channel || myBot(tasks.find((t) => t.id === b.id) ?? b)) : bots;
+  // The logo: the New task view (also closes any page).
+  const goHome = () => {
+    go({ page: "home" });
+    setCreating(true);
+  };
   const showBoard = () => {
     (document.activeElement as HTMLElement | null)?.blur?.();
     setCreating(false);
@@ -4474,7 +4499,7 @@ export function App() {
         id: "secret-new",
         label: tr("New key"),
         group: "Taskdesk",
-        hint: tr("An API key or token your agents use (Settings › Keys, N there)"),
+        hint: tr("An API key or token your agents use (Settings › Passwords and keys › Keys, N there)"),
         run: () => newSecret(),
       },
       {
@@ -4494,7 +4519,7 @@ export function App() {
       },
       {
         id: "usage",
-        label: tr("Usage: where the limits go…"),
+        label: tr("AI cost: what the AI work costs…"),
         group: "Taskdesk",
         keys: "⇧ Y",
         hint: undefined,
@@ -4849,6 +4874,13 @@ export function App() {
         run: toggleVoice,
       },
       {
+        id: "clipboard",
+        label: clipboardOn ? tr("Agents may use the clipboard: off") : tr("Agents may use the clipboard: on"),
+        group: "Taskdesk",
+        hint: tr("Agents put text into your clipboard on the device you use, for you"),
+        run: toggleClipboard,
+      },
+      {
         id: "bring-front",
         label: bringToFront ? tr("Bring to front when needed: off") : tr("Bring to front when needed: on"),
         group: "Taskdesk",
@@ -4918,6 +4950,12 @@ export function App() {
         when: true,
         hint: tr("claude.ai › Settings › Usage: extra usage and limit resets"),
         run: () => void window.open("https://claude.ai/settings/usage", "_blank", "noreferrer"),
+      },
+      {
+        id: "star-taskdesk",
+        label: tr("Star Taskdesk on GitHub"),
+        group: "Taskdesk",
+        run: () => void window.open("https://github.com/taskdeskdev/taskdesk", "_blank", "noreferrer"),
       },
       {
         id: "report-bug",
@@ -5473,7 +5511,7 @@ export function App() {
         toggleSidePanel();
         return;
       }
-      if (modKey(e) && e.key === "\\") {
+      if (isPanelKey(e)) {
         e.preventDefault();
         togglePanel();
         return;
@@ -5887,11 +5925,10 @@ export function App() {
       // Listed also while the assistant is off: its switch sits on top of the page (a module goes with its domain).
       chats: chatApps.length ? { state: chatsWarn ? "Needs you" : chatsLinked ? tr("{n} linked", { n: chatsLinked }) : undefined, warn: chatsWarn } : assistantOn ? {} : { state: tr("Off") },
       connectors: mp ? { id: "logins", keys: "⇧M", state: accessNeeds.connectors ? tr("{n} need you", { n: accessNeeds.connectors }) : undefined, warn: accessNeeds.connectors > 0 } : { keys: "⇧M" },
-      // Website logins and the keys programs use are one page with two tabs where the server has password vaults;
-      // without vaults (a single computer) Keys is its own page. A key that needs you shows on the page's row.
-      passwords: pwEntry ? { keys: "G P", ...pwEntry, ...(accessNeeds.secrets ? { state: tr("{n} need you", { n: accessNeeds.secrets }), warn: true } : {}) } : false,
-      // Passwords off: Keys keeps its own row, so finding your keys never turns the Passwords module back on.
-      secrets: { keys: "G K", ...(keysTab ? { parent: "passwords" as const } : { state: accessNeeds.secrets ? tr("{n} need you", { n: accessNeeds.secrets }) : undefined, warn: accessNeeds.secrets > 0 }) },
+      // Website logins and the keys programs use are one section on every app: Keys is a page inside Passwords and
+      // keys (the spec's `parent`), opened from the row under its switch. A key that needs you shows on the section's row.
+      passwords: { keys: "G P", ...pwEntry, ...(accessNeeds.secrets ? { state: tr("{n} need you", { n: accessNeeds.secrets }), warn: true } : {}) },
+      secrets: { keys: "G K" },
       // The browser agents use: on a server its live view, network exits and sites signed out after each task; on a computer the Taskdesk Chrome profile.
       browser: has("browser", caps) ? { keys: server ? undefined : "⇧B" } : false,
       // The computer itself: on a server the paired computers and what agents may do there; on a computer's own
@@ -5928,11 +5965,11 @@ export function App() {
     setSettings(null);
     void startTerm(label, call, true);
   };
-  // Pages inside a section open from a row under its title (never tabs over the title): Load in Usage and costs, Keys
+  // Pages inside a section open from a row under its title (never tabs over the title): Load in Environments, Keys
   // in Passwords and keys, the phone app in Environments. Each page has a back link to its section (`parent`).
   const loadRow = <SubpageRow label={tr("Load")} status={server ? tr("Is this server big enough for its agents?") : tr("Is this computer big enough for its agents?")} keys="G L" onOpen={() => setSettings("load")} />;
   const phoneRow = has("iphone", caps) && (placesShown || caps.mesh) && <SubpageRow label={tr("Phone app")} status={tr("Pair your phone: tasks, cards and approvals on the go")} keys="⇧I" onOpen={() => setSettings("phone")} />;
-  const keysRow = keysTab && <SubpageRow label={tr("Keys##api keys")} status={accessNeeds.secrets ? tr("{n} need you", { n: accessNeeds.secrets }) : tr("Keys for programs and connectors")} warn={accessNeeds.secrets > 0} keys="G K" onOpen={() => setSettings("secrets")} />;
+  const keysRow = <SubpageRow label={tr("Keys##api keys")} status={accessNeeds.secrets ? tr("{n} need you", { n: accessNeeds.secrets }) : tr("Keys for programs and connectors")} warn={accessNeeds.secrets > 0} keys="G K" onOpen={() => setSettings("secrets")} />;
   // A module's switch (web/features.ts) sits on top of its own domain: Inbox in Sessions, Developer tools in App,
   // Personal assistant in Chat apps, Passwords in Passwords and keys, Computer use in Your computer.
   const featureSwitch = (id: Feature) => {
@@ -6159,6 +6196,12 @@ export function App() {
                 <Segmented as="span" label={tr("Language")} value={lang} options={[{ value: "en", label: "English" }, { value: "de", label: "Deutsch" }]} onChange={(v) => changeLanguage(v as Lang)} /> {/* i18n-ignore: each language names itself */}
               </SetRow>
               {featureSwitch("developer")}
+              <SetSwitch label={tr("Agents may use the clipboard")} tip={tr("An agent puts text you will paste (a command, a draft, an address) into the clipboard of the device you use: at once in the desktop app and the phone app, with a Copy button (⌥⇧C) in a browser; never passwords or codes; all your devices")} on={clipboardOn} onChange={toggleClipboard} />
+            </SetGroup>
+            <SetGroup title={tr("Sidebar")} note={tr("These switches control which rows can appear in the sidebar on this device.")}>
+              {SIDE_ROWS.map((row) => (
+                <SetSwitch key={row} label={SIDE_ROW_NAME[row]} on={sideShown(row)} onChange={(on) => hideSideRow(row, !on)} />
+              ))}
             </SetGroup>
             {server && (
             <SetGroup title={tr("Links")}>
@@ -6328,7 +6371,7 @@ export function App() {
         return (
           <>
           <UsagePage
-            top={placesShown ? undefined : loadRow}
+            onLimits={() => setSettings("accounts")}
             onOpenTask={(id) => {
               const t = tasksRef.current.find((x) => x.id === id);
               if (!t) return;
@@ -6866,10 +6909,17 @@ export function App() {
         <div className="side-top">
           {/* The saved servers are in Settings › Environments › Connection only (and ⌥⌘1 – ⌥⌘9, G S): the sidebar's top is the app's name. */}
           {!phone && (
-            <span className="side-brand" aria-label="Taskdesk">
+            <Button
+              variant="ghost"
+              size="sm"
+              className="side-brand"
+              tip={tr("New task")}
+              onClick={goHome}
+              onKeyDown={(e) => { if (e.key === "Enter") e.stopPropagation(); }}
+            >
               <svg className="side-logo" viewBox="0 0 48 48" aria-hidden="true"><circle cx="24" cy="24" r="14" fill="none" stroke="currentColor" strokeWidth="5" strokeLinecap="round" strokeDasharray="60.9 27.0" transform="rotate(-112 24 24)" /><circle cx="11.1" cy="18.5" r="4.5" fill="var(--live)" /></svg>
               <span>Taskdesk</span>
-            </span>
+            </Button>
           )}
           {privateSide && (
             <span
@@ -7360,7 +7410,8 @@ export function App() {
             </button>
           );
         })()}
-        {/* Only the account row stays. In developer mode the machine list (one short line per machine) shows while the
+        {!phone && <SideHiddenRows rows={sideHidden} onShow={(row) => hideSideRow(row, false)} />}
+        {/* In developer mode the machine list (one short line per machine) shows while the
             pointer is on it or it has focus; a red notice shows for everyone when something is near its limit (`sysProblem`). */}
         <div className="side-bottom">
         {connected && sys && devOn && !sysProblem(sys) && (
@@ -7738,6 +7789,7 @@ export function App() {
           setPhoneChat(true);
         }}
       />
+      <ClipToast flash={flash} />
       {toast && <Toast toast={toast} onUndo={() => { setToast(null); void undo(); }} onOpen={toastOpen} onNext={toastNext} />}
       {updFeed && !updHidden && !(updateReady && updFeed.phase !== "failed") && (
         <UpdatePanel

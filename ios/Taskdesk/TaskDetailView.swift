@@ -313,7 +313,7 @@ struct TaskChat: View {
                                                       voiceCancel: { voiceAction("voice-cancel", e) },
                                                       voiceRetry: { voiceAction("voice-retry", e) },
                                                       reply: d.quotable.contains(e.id) ? { startQuote(e) } : nil,
-                                                      showQuote: { q in showQuoted(q) })
+                                                      showQuote: { q in showQuoted(q, reply: e.id) })
                             .equatable()
                         case let .tools(list): ToolGroup(tools: list)
                         }
@@ -713,9 +713,10 @@ struct TaskChat: View {
         if focus { focused = true }
     }
 
-    /// A tap on a quote: the chat scrolls to that message (by id, else the newest message with that excerpt).
-    private func showQuoted(_ q: Quote, id: String? = nil) {
-        let target = id.flatMap { i in events.contains { $0.id == i } ? i : nil } ?? Quotes.source(events.filter { $0.kind == "user" || $0.kind == "assistant" }, q)?.id
+    /// A tap on a quote: the chat scrolls to that message (by id, else the newest message with that excerpt before the
+    /// reply `reply` that carries it).
+    private func showQuoted(_ q: Quote, id: String? = nil, reply: String? = nil) {
+        let target = id.flatMap { i in events.contains { $0.id == i } ? i : nil } ?? Quotes.source(events.filter { $0.kind == "user" || $0.kind == "assistant" }, q, reply: reply)?.id
         guard let target else { return }
         quoteJump = (target, (quoteJump?.n ?? 0) + 1)
     }
@@ -1266,7 +1267,8 @@ struct TaskChat: View {
                     Button(tr("Resume"), systemImage: "play.circle") { Task { await store.run(taskId, "resume") } }
                 }
                 // A Claude session that got long: summarize it now and go on from the summary (/compact in Claude Code).
-                if (t.provider ?? "claude") == "claude", t.incognito != true, !t.busy, t.status != "working" {
+                // Developer detail, as on the web (its Compact button is `dev-only`).
+                if store.developer, (t.provider ?? "claude") == "claude", t.incognito != true, !t.busy, t.status != "working" {
                     Button(tr("Compact session"), systemImage: "arrow.down.right.and.arrow.up.left") { Task { await store.run(taskId, "compact") } }
                 }
                 if store.me?.caps?.bots == true, own, let b = store.bot(taskId), !b.isAssistant {
@@ -1280,7 +1282,8 @@ struct TaskChat: View {
             }
             Section {
                 if let who = teammate { Text(tr("{name}'s task", ["name": who.name])) }
-                Text(t.cwd)
+                // The folder is Developer detail (the web's Environment section is `dev-only`).
+                if store.developer { Text(t.cwd) }
             }
         }
     }
@@ -1325,8 +1328,9 @@ struct TaskChat: View {
             }
         }
         let places = store.places.filter { !$0.isAuto }
-        // An incognito task stays in its box on the server: no other place to pick.
-        if places.count > 1 && t.incognito != true {
+        // An incognito task stays in its box on the server: no other place to pick. Places are Developer detail
+        // (the web's ⇧P "Run on…": `placesShown = devOn && …`).
+        if places.count > 1 && t.incognito != true && store.developer {
             // Every place right in the menu, the current one ticked (no submenu: one tap moves the task); a move takes
             // effect from the next message (server/routes/tasks.ts).
             Section {
@@ -1728,6 +1732,7 @@ struct ActivityRow: View {
         case "resume": return "play"
         case "rename": return "pencil"
         case "access": return "lock"
+        case "clipboard": return "doc.on.clipboard"
         default: return "clock"
         }
     }

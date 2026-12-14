@@ -12,6 +12,9 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawn } from 'node:child_process';
 
+/** Lines in a text; a final newline ends the last line and starts none ("a\nb\n" is 2, as git and `wc -l` count). */
+export const lineCount = (t: unknown) => (typeof t === 'string' && t ? t.replace(/\n$/, '').split('\n').length : 0);
+
 export type ToolCall = { id: string; type: 'function'; function: { name: string; arguments: string } };
 export type Msg =
   | { role: 'system'; content: string }
@@ -337,12 +340,12 @@ export function runCommand(cmd: string, args: string[], o: { cwd: string; env?: 
     let out = '';
     let timedOut = false;
     const child = spawn(cmd, args, { cwd: o.cwd, env: o.env ?? (process.env as Record<string, string>), detached: true, stdio: ['ignore', 'pipe', 'pipe'] });
-    const add = (d: Buffer) => {
-      out += d.toString('utf8');
+    const add = (d: string) => {
+      out += d;
       if (out.length > OUT_MAX * 4) out = `${out.slice(0, OUT_MAX)}${out.slice(-OUT_MAX * 2)}`;
     };
-    child.stdout.on('data', add);
-    child.stderr.on('data', add);
+    child.stdout.setEncoding('utf8').on('data', add);
+    child.stderr.setEncoding('utf8').on('data', add);
     const kill = () => {
       try {
         if (child.pid) process.kill(-child.pid, 'SIGKILL');
@@ -403,7 +406,8 @@ export async function runBuiltin(name: string, a: Record<string, unknown>, o: { 
     case 'Read': {
       const file = abs(a.file_path);
       const text = fs.readFileSync(file, 'utf8');
-      const lines = text.split('\n');
+      // The newline that ends the last line starts no line of its own (cat -n, Claude Code's Read).
+      const lines = text.replace(/\n$/, '').split('\n');
       const from = Math.max(1, Number(a.offset) || 1);
       const n = Math.max(1, Number(a.limit) || 2000);
       const shown = lines.slice(from - 1, from - 1 + n).map((l, i) => `${String(from + i).padStart(6)}\t${l.length > 2000 ? `${l.slice(0, 2000)}…` : l}`);
@@ -414,7 +418,7 @@ export async function runBuiltin(name: string, a: Record<string, unknown>, o: { 
       const file = abs(a.file_path);
       fs.mkdirSync(path.dirname(file), { recursive: true });
       fs.writeFileSync(file, str(a.content));
-      return { text: `Wrote ${file} (${str(a.content).split('\n').length} lines).` };
+      return { text: `Wrote ${file} (${lineCount(a.content)} lines).` };
     }
     case 'Edit': {
       const file = abs(a.file_path);

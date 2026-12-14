@@ -28,7 +28,7 @@ import { chatProject, fenced, projectChatList, projectChatText, projectSiblings 
 import { type Ctx, LOCAL_CTX } from './ctx.ts';
 import { isMultiplayer, getPerson } from './people.ts';
 import { asPerson, getSettings, userName } from './settings.ts';
-import { personZone, timeLabel } from './cronzone.ts';
+import { clockLabel, personZone, timeLabel } from './cronzone.ts';
 import { isServer, sudoBlocked } from './mode.ts';
 import { Router } from './routes/router.ts';
 import { type AskEv, answerFirst, commandNotShown, writeTextNow, leftOutOfCard, leftOutText, replacedUnseen, sudoCardError } from './asks.ts';
@@ -156,6 +156,7 @@ async function api(): Promise<Router> {
     import('./routes/media.ts'),
     import('./routes/accounts.ts'),
     import('./routes/places.ts'),
+    import('./routes/clipboard.ts'),
     import('./routes/settings.ts'),
     import('./routes/mac.ts'),
     import('./routes/connectors.ts'),
@@ -522,6 +523,7 @@ function taskdeskToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef[]
     decisionsTool(taskId, n),
     cardAnswerTool(taskId, n),
     reactTool(taskId, n),
+    clipboardTool(taskId, n),
     ...(computer ? [runOnMacTool(taskId, n, outcome, computer)] : []),
     def(
       'report_done',
@@ -768,9 +770,9 @@ function taskdeskToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef[]
     ),
     def(
       'task_action',
-      `Do to a task what ${n} can do with its buttons. Defaults to this task. archive (${n} must have said yes; archiving your own task stops you), unarchive, stop, resume, rename (title), delete, remind (until = ms epoch; optional text: the message you get when it is due, without it the task only comes back to ${n}; title: the task's new title while it waits, why to look at it again; without it Taskdesk writes one; on a workflow task text is required and Taskdesk puts the reminder into a task of its own), unremind, unschedule (end its workflow), reply (text, mode continue|wait: sends a message to that task's agent), restore (status, pending: undo), command (label, command, cwd, secret: run in the embedded terminal), terminal (open a terminal in the task folder), open-claude.${multi ? ` Tasks of other people: only what ${n} may do there (read, reply, stop, resume).` : ''}`,
+      `Do to a task what ${n} can do with its buttons. Defaults to this task, except archive, delete, stop and unschedule, which need \`taskId\` (\`self\` for this task). archive (${n} must have said yes; archiving your own task stops you), unarchive, stop, resume, rename (title), delete, remind (until = ms epoch; optional text: the message you get when it is due, without it the task only comes back to ${n}; title: the task's new title while it waits, why to look at it again; without it Taskdesk writes one; on a workflow task text is required and Taskdesk puts the reminder into a task of its own), unremind, unschedule (end its workflow), reply (text, mode continue|wait: sends a message to that task's agent), restore (status, pending: undo), command (label, command, cwd, secret: run in the embedded terminal), terminal (open a terminal in the task folder), open-claude.${multi ? ` Tasks of other people: only what ${n} may do there (read, reply, stop, resume).` : ''}`,
       {
-        taskId: z.string().optional().describe('Task id from list_tasks; default: this task'),
+        taskId: z.string().optional().describe('Task id from list_tasks, or self; default: this task (archive, delete, stop and unschedule need it named)'),
         action: z.enum(['archive', 'unarchive', 'stop', 'resume', 'rename', 'delete', 'remind', 'unremind', 'unschedule', 'reply', 'restore', 'command', 'terminal', 'open-claude']),
         title: z.string().optional(),
         until: z.number().optional(),
@@ -786,7 +788,9 @@ function taskdeskToolDefs(taskId: string, outcome: () => ToolOutcome): ToolDef[]
       },
       async (args) => {
         const { taskId: id, action, ...body } = args;
-        const target = id ?? taskId;
+        // Ending or removing a task never happens by default: a misnamed id field (`task`) would else end this task itself.
+        if (!id && ['archive', 'delete', 'stop', 'unschedule'].includes(action)) return text(`${action} needs \`taskId\`: the other task's id, or \`self\` for this task.`, true);
+        const target = !id || id === 'self' ? taskId : id;
         if (!/^[A-Za-z0-9_-]{1,80}$/.test(target)) return text('Unknown task id.', true);
         if (action === 'remind' && getTask(target)?.workflow?.jobs?.length) {
           // A workflow task keeps only its recurring runs: later work goes into a task of its own (splitReminder).
@@ -1302,6 +1306,32 @@ export function reactTool(taskId: string, n: string): ToolDef {
   );
 }
 
+/** `clipboard_set` (clipboard.ts, TAS-225): text into the person's clipboard on the device they use right now. */
+export function clipboardTool(taskId: string, n: string): ToolDef {
+  return def(
+    'clipboard_set',
+    `Put text into ${n}'s clipboard, on the device ${n} uses right now (the desktop app copies at once, a browser shows a one-tap Copy, the phone app copies while open, else a notification with Copy), without computer use. For text ${n} pastes somewhere else: a command, a message draft, an address, an ID. Text only, at most 32 KB. Never a password, key, code or card: those fill pages with login_fill and card_fill. The chat shows a masked row, so still say in your answer what you copied. Off when ${n} turned "Agents may use the clipboard" off in Settings › Behavior.`,
+    {
+      text: z.string().describe('The exact text to copy.'),
+      note: z.string().max(200).optional().describe(`A few words on what it is, shown to ${n} with the Copy button and in the chat (e.g. "Reply to Anna").`),
+    },
+    async (args) => {
+      const task = getTask(taskId);
+      const person = task?.owner ?? null;
+      if (!getSettings(person).clipboard) return text(`${n} turned the clipboard off for agents (Settings › Behavior › Agents may use the clipboard). Put the text into your answer as a copy line instead.`, true);
+      const { clipProblem, targetWords } = await import('./clipboard.ts');
+      const { heldSecrets } = await import('./sitelogins.ts');
+      const { heldCodes } = await import('./smscode.ts');
+      const { secretIn } = await import('../kit/lib/memstore.mjs');
+      const problem = clipProblem(args.text, [...heldSecrets(), ...heldCodes()], (t) => secretIn(t));
+      if (problem) return text(problem, true);
+      const { deliverClip } = await import('./clipsend.ts');
+      const clip = deliverClip({ person, taskId, text: args.text, ...(args.note?.trim() ? { note: args.note.trim() } : {}) });
+      return text(targetWords(clip.target, n));
+    },
+  );
+}
+
 /** `close_question`: the agent retires its own open question cards that no longer fit the state. */
 export function closeQuestionTool(taskId: string, n: string, outcome: () => ToolOutcome): ToolDef {
   return def(
@@ -1430,7 +1460,7 @@ onMacGrantChange((g) => {
   // A one-job grant ends with its job: no extra row.
   if (g.state === 'ended' && g.endedBy === 'used') return;
   const open = g.state === 'active' || g.state === 'covered';
-  const reach = g.once ? 'for this step' : g.allTasks || g.state === 'covered' ? `for all tasks until ${hhmm(g.until)}` : `until ${hhmm(g.until)}`;
+  const reach = g.once ? 'for this step' : g.allTasks || g.state === 'covered' ? `for all tasks until ${hhmm(g.until, task.owner)}` : `until ${hhmm(g.until, task.owner)}`;
   activity(g.taskId, 'access', open ? `Access to ${what} ${reach}, signed on the phone` : g.state === 'denied' ? `Access to ${what} denied on the phone` : g.state === 'expired' ? `Request for ${what} closed${g.endedBy === 'task' ? ' with the task' : g.endedBy === 'mac' ? ': the computer is no longer paired' : ''}` : `Access to ${what} ended${g.endedBy === 'phone' ? ' on the phone' : ''}`);
   if (!macGrantWaited(g.id) && (open || g.state === 'denied')) {
     const n = ownerName(task);
@@ -1444,7 +1474,8 @@ onMacGrantChange((g) => {
 const waitingTools = new Set<string>();
 /** The last state of each grant we told the task about (one activity row per change, not per call). */
 const toldState = new Map<string, Grant['state']>();
-const hhmm = (t?: number) => (t ? new Date(t).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' }) : '');
+/** When an approval ends, on the clock of the task's person, not the server's: the activity row and the agent both show it to them. */
+const hhmm = (t: number | undefined, owner: string | null | undefined) => (t ? clockLabel(t, personZone(owner)) : '');
 
 onGrantChange((g) => {
   if (toldState.get(g.id) === g.state) return;
@@ -1464,7 +1495,7 @@ onGrantChange((g) => {
     void notifyVault(isMultiplayer() ? g.person || (task.owner ?? null) : null, `${g.mode === 'write' ? 'Write access' : 'Access'} to ${acc?.connector ?? 'a connector that asks you'}?`, `${g.taskTitle}: ${g.reason} · ${how}, ${g.minutes} min`, g.id).then((n) => console.log(`[vault] ${g.id}: request pushed to ${n} phone(s)`));
     return;
   }
-  const line = g.endedBy === 'team' ? `Access to ${whose}${what} ended: ${name} is no longer on the team` : g.endedBy === 'off' ? `Access to ${whose}${what} ended: set to Never for agents` : g.endedBy === 'level' ? `Access to ${whose}${what} ended: its level changed` : g.endedBy === 'moved' ? `Access to ${whose}${what} ended: signed in again on the server` : g.state === 'active' ? `Access to ${whose}${what} until ${hhmm(g.until)}, ${how}, approved on the phone` : g.state === 'denied' ? `Access to ${whose}${what} denied on the phone` : g.state === 'expired' ? `Request for ${whose}${what} ${g.endedBy === 'replaced' ? 'closed: too many open requests of this task' : 'closed with the task'}` : g.endedBy === 'task' ? `Access to ${whose}${what} ended with the task` : g.endedBy === 'error' ? `Access to ${whose}${what} failed on the phone: ${g.error ?? 'unknown error'}` : `Access to ${whose}${what} ended${g.endedBy === 'phone' ? ' on the phone' : g.endedBy === 'restart' ? ' (Taskdesk restarted)' : ''}`;
+  const line = g.endedBy === 'team' ? `Access to ${whose}${what} ended: ${name} is no longer on the team` : g.endedBy === 'off' ? `Access to ${whose}${what} ended: set to Never for agents` : g.endedBy === 'level' ? `Access to ${whose}${what} ended: its level changed` : g.endedBy === 'moved' ? `Access to ${whose}${what} ended: signed in again on the server` : g.state === 'active' ? `Access to ${whose}${what} until ${hhmm(g.until, task.owner)}, ${how}, approved on the phone` : g.state === 'denied' ? `Access to ${whose}${what} denied on the phone` : g.state === 'expired' ? `Request for ${whose}${what} ${g.endedBy === 'replaced' ? 'closed: too many open requests of this task' : 'closed with the task'}` : g.endedBy === 'task' ? `Access to ${whose}${what} ended with the task` : g.endedBy === 'error' ? `Access to ${whose}${what} failed on the phone: ${g.error ?? 'unknown error'}` : `Access to ${whose}${what} ended${g.endedBy === 'phone' ? ' on the phone' : g.endedBy === 'restart' ? ' (Taskdesk restarted)' : ''}`;
   activity(g.taskId, 'access', line);
   // A failed approval on the phone: not a denial.
   if (!waitingTools.has(g.id) && g.state === 'ended' && g.endedBy === 'error') {
@@ -1473,7 +1504,7 @@ onGrantChange((g) => {
   }
   // Nobody waits on this decision any more (the agent ended its turn): tell the agent.
   if (!waitingTools.has(g.id) && (g.state === 'active' || g.state === 'denied')) {
-    const msg = g.state === 'active' ? `[Taskdesk: ${name} approved ${how} access to ${acc?.connector ?? 'the connector'} until ${hhmm(g.until)}. Call its tools again now.]` : `[Taskdesk: ${name} denied the access to ${acc?.connector ?? 'the connector'}. Do not try another way to reach ${acc?.email || 'it'}.]`;
+    const msg = g.state === 'active' ? `[Taskdesk: ${name} approved ${how} access to ${acc?.connector ?? 'the connector'} until ${hhmm(g.until, task.owner)}. Call its tools again now.]` : `[Taskdesk: ${name} denied the access to ${acc?.connector ?? 'the connector'}. Do not try another way to reach ${acc?.email || 'it'}.]`;
     void send(g.taskId, msg, 'continue', 'system');
   }
 });
@@ -1513,11 +1544,11 @@ function vaultTools(taskId: string, n: string): ToolDef[] {
         }
         const c = r.vault.name;
         const who = nameOf(r.vault.person);
-        if (r.already) return text(`Approved already until ${hhmm(r.grant.until)}: use ${c}'s tools.`);
+        if (r.already) return text(`Approved already until ${hhmm(r.grant.until, task?.owner)}: use ${c}'s tools.`);
         waitingTools.add(r.grant.id);
         try {
           const after = await waitFor(r.grant.id, 90_000);
-          if (after?.state === 'active') return text(`Approved: ${c}, ${after.mode === 'write' ? 'read and write' : 'read only'}, until ${hhmm(after.until)}. Use its tools now.`);
+          if (after?.state === 'active') return text(`Approved: ${c}, ${after.mode === 'write' ? 'read and write' : 'read only'}, until ${hhmm(after.until, task?.owner)}. Use its tools now.`);
           if (after?.state === 'denied') return text(`${who} denied this request on the phone. Accept it; do not try another way to reach ${r.account.email || c}.`);
           if (after?.state === 'ended' && after.endedBy === 'error') return text(`${who} approved, but the phone could not make the access: ${after.error ?? 'unknown error'} This is not a denial: you may ask again.`, true);
           return text(`Waiting for ${who}'s approval on ${who}'s phone. End your turn now with one short line saying so; Taskdesk sends you a message when ${who} decides.`);
@@ -1584,7 +1615,7 @@ onLoginGrantChange((g, change) => {
             ? `${what} was filled (approval used up)`
             : `${what}: approval ${g.failedOn ? `failed${on(g.failedOn)}` : 'ended'}${g.endedBy === 'error' ? `: ${g.error ?? 'nothing fetched'}` : g.endedBy === 'time' ? ' unused' : on(g.endedBy)}`
     : g.state === 'active'
-      ? `Logins for ${sitesText(g)} approved${on(g.by)} until ${hhmm(g.until)}`
+      ? `Logins for ${sitesText(g)} approved${on(g.by)} until ${hhmm(g.until, task.owner)}`
       : g.state === 'denied'
         ? `Login for ${sitesText(g)} denied${on(g.by)}`
         : g.state === 'expired'

@@ -36,6 +36,19 @@ test('mask: secrets, emails, phones, IPs, homes, tailnet hosts and known words',
   assert.equal(br.mask('http://192.0.2.7:80/x', []), 'http://[ip]:80/x');
 });
 
+test('mask: Windows and WSL home folders', () => {
+  assert.equal(br.mask(String.raw`at C:\Users\td-alice\AppData\Local\x.js:12`, []), String.raw`at ~\AppData\Local\x.js:12`);
+  assert.equal(br.mask(String.raw`d:\users\td-alice\repo`, []), String.raw`~\repo`);
+  assert.equal(br.mask('C:/Users/td-alice/x.js', []), '~/x.js');
+  assert.equal(br.mask(String.raw`{"path":"C:\\Users\\td-alice\\repo"}`, []), String.raw`{"path":"~\\repo"}`);
+  assert.equal(br.mask(String.raw`C:\Documents and Settings\td-alice\x`, []), String.raw`~\x`);
+  assert.equal(br.mask(String.raw`\\wsl.localhost\Ubuntu\home\td-alice\repo`, []), String.raw`~\repo`);
+  assert.equal(br.mask(String.raw`\\wsl$\Ubuntu\home\td-alice\repo`, []), String.raw`~\repo`);
+  // Other Windows paths stay readable.
+  assert.equal(br.mask(String.raw`C:\Program Files\Taskdesk\x.exe`, []), String.raw`C:\Program Files\Taskdesk\x.exe`);
+  assert.equal(br.mask('C:\\Users\\ ', []), 'C:\\Users\\ ');
+});
+
 test('mask: URL passwords, prefixed secret names, Bearer/Basic auth, and quoted values', () => {
   // private-scan: allow fake test values for the masking
   assert.equal(br.mask('postgres://app:hunter2xyz@localhost:5432/app', []), 'postgres://app:[secret]@localhost:5432/app');

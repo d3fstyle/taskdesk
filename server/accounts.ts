@@ -1215,11 +1215,13 @@ async function checkAccount(a: RegAccount): Promise<CheckResult> {
 async function checkAccounts(r: Registry, force = false): Promise<Set<string>> {
   const now = Date.now();
   const checked = new Set<string>();
-  const results = await Promise.all(r.accounts.map((a) => (force ? !!tokenOf(a) : dueForCheck(a, now)) ? checkAccount(a) : null));
+  const snap = [...r.accounts];
+  const results = await Promise.all(snap.map((a) => (force ? !!tokenOf(a) : dueForCheck(a, now)) ? checkAccount(a) : null));
+  const live = new Set(registry().accounts);
   let changed = false;
-  r.accounts.forEach((a, i) => {
+  snap.forEach((a, i) => {
     const res = results[i];
-    if (!res) return;
+    if (!res || !live.has(a)) return;
     if (res.kind === 'unknown') return void mpUsageFailed.set(a.id, now);
     mpUsageFailed.delete(a.id);
     const had = !!a.problem;

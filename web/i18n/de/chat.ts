@@ -255,9 +255,6 @@ export const DE_CHAT: Record<string, string> = {
   'Reply': 'Antworten',
   'Attach files · or drop or paste them': 'Dateien anhängen · oder hineinziehen oder einfügen',
   'Attach files': 'Dateien anhängen',
-  'Compact: the agent is working; compact it when it is done': 'Komprimieren: der Agent arbeitet; komprimiere, wenn er fertig ist',
-  'Compact the session: the agent summarizes and goes on from the summary · ⇧C':
-    'Sitzung komprimieren: der Agent fasst zusammen und macht mit der Zusammenfassung weiter · ⇧C',
   'Compact the session': 'Sitzung komprimieren',
   'Stop · X': 'Stoppen · X',
   'Send the voice message now; Taskdesk writes it down · ↵': 'Sprachnachricht jetzt senden; Taskdesk schreibt sie auf · ↵',

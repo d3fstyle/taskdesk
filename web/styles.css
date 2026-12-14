@@ -1708,7 +1708,6 @@ label.set-row { cursor: pointer; }
   .phone .md, .phone .msg-user { font-size: var(--fs-base); }
   .phone .md { line-height: 24px; }
   .btn kbd { display: none; }
-  .ubar-row .ubar-val { flex: 1 1 auto; text-align: right; }
 }
 
 /* Setup checklist marks and steps (web/SetupChecklist.tsx) */
@@ -1918,7 +1917,6 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
   .phone .chat-foot .composer .send svg { width: 20px; height: 20px; }
   /* Nothing to send: the mic takes the place of the send button (as in WhatsApp); with text, the send button. */
   .phone .chat-foot .composer .composer-btns .send:disabled { display: none; }
-  .phone .chat-foot .composer .composer-btns .dev-only { display: none; }
   .phone .chat-foot .composer.can-send:not(.voicing) .voice-mic { display: none; }
   .phone .chat-foot .composer.voicing textarea { display: none; }
   .phone .chat-foot .composer.voicing .composer-btns { flex: 1; min-width: 0; }
@@ -1964,35 +1962,14 @@ button.mrow.team-more { border-top: 1px solid var(--line); }
 .panel .facts dd { font-family: inherit; font-size: var(--fs-xs); color: var(--ink); text-align: right; min-width: 0; overflow-wrap: anywhere; }
 .panel .facts .pconn { justify-content: flex-end; flex-wrap: wrap; display: flex; margin: 4px 0 0; }
 
-/* Settings › Usage and costs (⇧Y, Usage.tsx): quiet bars per person, kind and category, a day chart and the top tasks. */
-/* Usage's key figures and rows wrap when the pane is narrow (a narrow window, the panel open), not only on a phone. */
+/* Key figures (Load.tsx) wrap when the pane is narrow (a narrow window, the panel open), not only on a phone. */
 .usum { display: flex; flex-wrap: wrap; gap: 10px; }
 .usum > .card { flex: 1 1 130px; min-width: 0; gap: 2px; padding: 10px 14px; }
 .usum b { font-size: var(--fs-xl); font-weight: 600; font-variant-numeric: tabular-nums; }
 .usum .muted { font-size: var(--fs-xs); }
-.ubar-row { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 12px; font-size: var(--fs-sm); }
-.ubar-label { flex: 0 0 190px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ubar-line { flex: 1; }
-.ubar-val { flex: none; margin-left: auto; min-width: 110px; text-align: right; font-variant-numeric: tabular-nums; }
-.uplan-warn { margin-left: 8px; font-size: var(--fs-xs); color: var(--warn); }
-.udaily { display: flex; align-items: flex-end; gap: 4px; height: 120px; padding: 12px 14px 8px; }
-.udaily-stack > span { min-height: 0; }
-.udaily-stack > span:first-child { border-radius: 0 0 3px 3px; }
-.udaily-stack > span:last-child { border-radius: 3px 3px 0 0; }
-.udaily-stack > span:only-child { border-radius: 3px; }
-.udaily-stack:hover, .udaily-stack > span:hover { z-index: 5; }
-.udaily-day { font-size: var(--fs-2xs); text-align: center; color: var(--ink-faint); font-variant-numeric: tabular-nums; }
-.udaily.dense { gap: 2px; }
-.udaily.dense .udaily-day { white-space: nowrap; overflow: visible; }
 .umonth { display: flex; align-items: center; gap: 10px; margin: 0 0 12px; }
 .umonth b { min-width: 9em; text-align: center; font-weight: 600; }
 .umonth button:disabled { opacity: 0.3; pointer-events: none; }
-.udaily-col.change .udaily-day { color: var(--ink); font-weight: 600; }
-.utop.link { cursor: pointer; }
-.utop.link:hover { background: var(--surface-hover); }
-.utop-cost { min-width: 56px; text-align: right; font-variant-numeric: tabular-nums; font-size: var(--fs-sm); }
-.utop-why { margin-top: 2px; font-size: var(--fs-xs); }
-.udot { width: 8px; height: 8px; border-radius: 50%; flex: none; }
 
 /* WhatsApp (⇧H, WhatsApp.tsx): the sidebar pill when linked, the page's text, QR code and pairing code. */
 .pa-note { margin: 0 0 12px; }
@@ -2988,9 +2965,6 @@ a.ib-at:hover { text-decoration: underline; }
 .dock-opt-wrap > .opt-explain:hover, .dock-opt-wrap > .opt-explain:focus-visible { box-shadow: inset 0 0 0 1px var(--line); background: var(--surface-hover); }
 .opt-explain.asked { color: var(--action); box-shadow: inset 0 0 0 1px var(--action); }
 /* Empty board lanes and lists: a dashed box, so "nothing here" reads as a place to fill. */
-/* Usage per day: slim bars in a softer ink, not one dark block. */
-.udaily-col { flex: 1; height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 4px; align-items: center; }
-.udaily-stack { display: flex; flex-direction: column-reverse; min-height: 1px; width: 100%; max-width: 32px; border-radius: var(--radius-2xs) 4px 2px 2px; background: color-mix(in srgb, var(--ink) 72%, transparent); }
 .bots-intro .infotip { margin-left: 4px; vertical-align: -2px; }
 /* Select (web/ui.tsx): our dropdown instead of the browser's list. */
 .select { position: relative; display: inline-flex; min-width: 0; vertical-align: middle; }

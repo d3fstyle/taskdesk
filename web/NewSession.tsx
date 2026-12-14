@@ -544,7 +544,8 @@ export function NewSession({ onCancel, onStart, waiting, onTake, developer = tru
                       type="button"
                       className="pick-row"
                       onClick={() => {
-                        closePicker();
+                        // The name input takes focus next, not the task description.
+                        setPicker(null);
                         setNewProject('');
                       }}
                     >

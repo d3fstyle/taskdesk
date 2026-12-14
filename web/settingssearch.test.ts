@@ -15,7 +15,7 @@ const SECTIONS: { id: SettingsId; label: string }[] = [
   { id: "care", label: "Maintenance" },
   { id: "accounts", label: "AI providers" },
   { id: "places", label: "Environments" },
-  { id: "usage", label: "Usage and costs" },
+  { id: "usage", label: "AI cost" },
   { id: "load", label: "Load" },
   { id: "logins", label: "Connectors" },
   { id: "folders", label: "Per folder" },
@@ -42,7 +42,8 @@ test("a row's own words find it first", () => {
 });
 
 test("a section's name finds the section first", () => {
-  assert.deepEqual([first("usage")?.label, first("usage")?.isSection], ["Usage and costs", true]);
+  assert.deepEqual([first("ai cost")?.label, first("ai cost")?.isSection], ["AI cost", true]);
+  assert.ok(searchSettings("usage", rows).slice(0, 3).some((h) => h.section === "usage" && h.isSection), "the old name still finds it");
   assert.equal(first("whatsapp")?.isSection, true);
 });
 
@@ -105,6 +106,23 @@ test("markParts marks what was typed, at a word's start first", () => {
   assert.deepEqual(markParts("Show Bots", ""), [["Show Bots", false]]);
 });
 
+test("markParts marks labels with quotes, which fold() drops", () => {
+  assert.deepEqual(markParts("Task names in the app's language", "language"), [
+    ["Task names in the app's ", false],
+    ["language", true],
+  ]);
+  assert.deepEqual(markParts("Sites with “Sign in with Google”", "google"), [
+    ["Sites with “Sign in with ", false],
+    ["Google", true],
+    ["”", false],
+  ]);
+  assert.deepEqual(markParts("Agent's folder for this chat", "folder"), [
+    ["Agent's ", false],
+    ["folder", true],
+    [" for this chat", false],
+  ]);
+});
+
 test("every fixed label of a settings row in web/ is in the index", () => {
   const known = new Set(SETTINGS_INDEX.flatMap((e) => [e.label, e.find ?? ""]));
   // Placeholders and lines that only show a state, not a setting.
@@ -139,7 +157,7 @@ test("load and upgrade words find Settings › Load", () => {
   assert.equal(first("upgrade server")?.section, "load");
 });
 
-test("key and token words find Settings › Keys", () => {
+test("key and token words find Settings › Passwords and keys › Keys", () => {
   assert.ok(searchSettings("api key", rows).slice(0, 3).some((h) => h.section === "secrets"));
   assert.equal(searchSettings("secrets", rows)[0]?.section, "secrets");
   assert.ok(searchSettings("bot token", rows).some((h) => h.section === "secrets"));

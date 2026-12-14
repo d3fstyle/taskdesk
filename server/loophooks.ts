@@ -72,8 +72,8 @@ export function runHook(h: HookEntry, payload: Record<string, unknown>, o: { cwd
     const timer = setTimeout(() => child.kill('SIGKILL'), h.timeoutMs);
     const stop = () => child.kill('SIGKILL');
     o.signal?.addEventListener('abort', stop, { once: true });
-    child.stdout.on('data', (d: Buffer) => (out += d.toString('utf8')));
-    child.stderr.on('data', (d: Buffer) => (err += d.toString('utf8')));
+    child.stdout.setEncoding('utf8').on('data', (d: string) => (out += d));
+    child.stderr.setEncoding('utf8').on('data', (d: string) => (err += d));
     child.stdin.on('error', () => {});
     child.stdin.end(JSON.stringify(payload));
     child.on('error', () => done(null));

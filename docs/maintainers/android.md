@@ -22,7 +22,7 @@ everyone: [../android.md](../android.md).
 | `MediaViewer.swift`, `AttachmentDraft.swift`, `FilePaste.swift` | `MediaLoader` (no image library) + a zoomable pager; Photo Picker; share target; images and files pasted into the reply box (keyboard image insert, clipboard; `ui/Paste.kt`, copied into `cache/paste`) and the attach menu's Paste | `/media`, `/api/upload`. |
 | `UsageView.swift`, `SettingsView.swift`, `BehaviorView`, `NotificationsView` | Same screens (`ui/SettingsScreen.kt`, `ui/SettingsPages.kt`, `SettingsRules.kt`) | Links in the app open as a Custom Tab instead of SFSafariViewController. |
 | `BotSheet.swift` | `ui/BotSheet.kt` (`BotRules.kt`) | Edits the Bot, routines with Run now / Pause / Resume, the work list read only. |
-| `AccountSwitchView` (in `UsageView.swift`), the chat's limit row | `ui/AccountSwitchScreen.kt`, rules in `AccountRules` (`ConnectorRules.kt`) | From the chat's "Switch account" / "Sign in again" row and from Settings › Usage and costs; `/api/accounts/switch`, `/api/accounts/:id/relogin`. |
+| `AccountSwitchView` (in `UsageView.swift`), the chat's limit row | `ui/AccountSwitchScreen.kt`, rules in `AccountRules` (`ConnectorRules.kt`) | From the chat's "Switch account" / "Sign in again" row and from Settings › AI cost; `/api/accounts/switch`, `/api/accounts/:id/relogin`. |
 | `LoginsView.swift` (Settings › Access › Connectors), tab badges | `ui/ConnectorsScreen.kt`, rules in `ConnectorRules`; "!" on the Settings tab, a count on To-dos | "Sign in again" opens a Custom Tab (a plain `ACTION_VIEW` with the custom-tabs session extra, no library) that comes back through `taskdesk://logins`; Replace key in a password field. |
 | Owner names (`Store.swift` people) | `PeopleRules` + `OwnerBadge` in the task list, the chat header and quotes | `/api/people`, only on a server with several people. |
 | `LiveBrowserView.swift`, `LiveVideo.swift` | `LiveBrowser.kt` (WebSocket `/browser/<profile>` with a ticket), `LiveVideo.kt`, `ui/LiveBrowserScreen.kt`, `ui/LiveKeys.kt`, pure rules in `Live.kt` | Same listener upgrade (`mobileUpgrade`), no new server rights. |
@@ -114,7 +114,7 @@ then the app installs as an APK from the GitHub Actions run and works without pu
 - Settings › Sessions: "Open the next task after a decision" (this phone), "Working tasks in their own tab" and Voice input
   (the person's settings on the server, `POST /api/settings/working-chip` and `/voice`). With the chip on, the list has
   five segments (Needs you, Working, Later, Archive, Flows).
-- Settings follows the iPhone's SettingsView row for row (`ui/SettingsScreen.kt`; the pages AI providers, Usage and costs, Sessions
+- Settings follows the iPhone's SettingsView row for row (`ui/SettingsScreen.kt`; the pages AI providers, AI cost, Sessions
   and Reported bugs in `ui/SettingsPages.kt`, Notifications in `ui/NotificationsScreen.kt`; each with a summary on its row; the pure rules in
   `SettingsRules.kt`, tested). Sessions is its own page: the switches above, Offer bug reports on errors, Links and the
   Quick link.
@@ -275,7 +275,7 @@ scopes. (The sealed box's AAD names its purpose since 06.12.2026, docs/logins.md
   tags count too.
 - Channels: internal testing is `edge` (the maintainers), open testing (track `beta`, opt in at
   https://play.google.com/apps/testing/dev.taskdesk.mobile) is `beta`, production is `stable`. A build moves on only
-  through `.github/workflows/promote.yml` (`gh workflow run promote.yml -f to=beta` / `-f to=stable`), which makes the
+  through [Promote](../RELEASING.md#review-the-github-release-notes-before-publishing), which makes the
   newest `android-b*` (or older `android-v*`) build on or before the promoted commit that track's release (`scripts/play-promote.mjs`, Play
   Developer API edits, status completed, the release notes it had on internal). The service account may only
   release to testing tracks: production gets a 403 until it also has "Release to production, exclude devices, and use

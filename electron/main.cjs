@@ -7,6 +7,8 @@ const { app, autoUpdater, BrowserWindow, Menu, Notification, clipboard, dialog, 
 const updater = require('./updater.cjs');
 // Squirrel gives the shortcut hook 15 seconds. Handle it before loading the normal desktop startup modules.
 if (process.platform === 'win32' && updater.handleSquirrelEvent(app)) return;
+// If that hook was cancelled before the shortcuts were written, create them on this start (#1474).
+if (process.platform === 'win32') updater.repairMissingShortcuts(app);
 
 const { execFile, execFileSync, spawn } = require('node:child_process');
 const fs = require('node:fs');
@@ -304,6 +306,16 @@ ipcMain.handle('window:capture', async (e) => {
   } catch {
     return null;
   }
+});
+
+// clipboard_set (server/clipboard.ts, preload.cjs clipboardWrite): only the app's own top window writes, plain text up
+// to 32 KB (the server's limit); never reads the clipboard.
+ipcMain.handle('clipboard:write', (e, text) => {
+  const w = BrowserWindow.fromWebContents(e.sender);
+  if (!w || w.isDestroyed() || (w !== win && w !== privateWin) || !e.senderFrame || e.senderFrame.parent) return false;
+  if (typeof text !== 'string' || !text || Buffer.byteLength(text) > 32 * 1024) return false;
+  clipboard.writeText(text);
+  return true;
 });
 
 ipcMain.handle('window:front', (e) => {
@@ -1610,7 +1622,7 @@ async function startFailed() {
 // updater reports Squirrel's download (updater.cjs).
 let updProgress = null;
 let updManual = false;
-const UPDATE_PHASES = ['starting', 'downloading', 'installing', 'building', 'restarting', 'app', 'ready', 'latest', 'failed'];
+const UPDATE_PHASES = ['starting', 'downloading', 'installing', 'building', 'restarting', 'app', 'finishing', 'ready', 'latest', 'failed'];
 const UPDATE_ENDS = ['ready', 'latest', 'failed'];
 function sendUpdate(p) {
   updProgress = { ...p, at: Date.now() };

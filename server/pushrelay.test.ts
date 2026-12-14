@@ -134,6 +134,10 @@ test('relayBody: alerts, silent pushes, badge-only pushes, and a text too long i
   const opened = open(key, long.sealed!) as { taskId: string; answer?: string };
   assert.equal(opened.taskId, 't');
   assert.equal(opened.answer, undefined);
+  const emoji = relayBody(key, { aps: { alert: { title: 'a'.repeat(158) + '😀' + 'b'.repeat(1500), body: 'a'.repeat(58) + '😀' + 'b'.repeat(1500) } }, taskId: 't' }, 't', 'alert')!;
+  const openedEmoji = open(key, emoji.sealed!) as { aps: { alert: { title: string; body: string } } };
+  assert.equal(openedEmoji.aps.alert.title, 'a'.repeat(158) + '…');
+  assert.equal(openedEmoji.aps.alert.body, 'a'.repeat(58) + '😀' + 'b'.repeat(99) + '…');
 });
 
 test('a wrong key does not open the blob', () => {

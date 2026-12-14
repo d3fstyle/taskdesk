@@ -561,11 +561,11 @@ function run(bin: string, args: string[], cwd: string, timeoutMs: number, starte
     // not killed with it and can finish; a timeout stops the whole group.
     const p = spawn(bin, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], detached: true });
     let out = '';
-    const add = (d: Buffer) => {
-      out = (out + d.toString()).slice(-OUTPUT_MAX * 2);
+    const add = (d: string) => {
+      out = (out + d).slice(-OUTPUT_MAX * 2);
     };
-    p.stdout.on('data', add);
-    p.stderr.on('data', add);
+    p.stdout.setEncoding('utf8').on('data', add);
+    p.stderr.setEncoding('utf8').on('data', add);
     const t = setTimeout(() => killGroup(p, 'SIGTERM'), timeoutMs);
     p.on('error', (e) => {
       clearTimeout(t);

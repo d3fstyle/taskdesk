@@ -60,8 +60,11 @@ export function nextCron(expr: string, from: number, tz?: string | null): number
   const dow7 = parse(f[4], 0, 7, 6, true);
   const dow = dow7 && new Set([...dow7].map((v) => v % 7));
   if (!min || !hour || !dom || !mon || !dow) return null;
-  const domAny = f[2] === '*';
-  const dowAny = f[4] === '*';
+  // `*/1` is still a star field, not a restriction: with a restricted other day field, that field alone decides.
+  // Only two restricted day fields use cron's OR rule below.
+  const anyDay = (field: string) => field === '*' || /^\*\/0*1$/.test(field);
+  const domAny = anyDay(f[2]);
+  const dowAny = anyDay(f[4]);
   const zone = zoneOrNull(tz) ?? undefined;
   // Walk the wall clock (a UTC date whose fields are the zone's), then turn the match into an instant.
   const d = new Date(wallOf(from, zone));
@@ -108,6 +111,12 @@ export function personZone(owner?: string | null): string | null {
  *  current one, else null (the server's). */
 export function jobZone(task: { owner?: string | null }, job: { tz?: string | null }): string | null {
   return zoneOrNull(job.tz) ?? personZone(task.owner);
+}
+
+/** A clock time for an activity row or a message to the agent: "09:00", in `tz`, else the server's zone. */
+export function clockLabel(at: number, tz?: unknown): string {
+  const zone = zoneOrNull(tz);
+  return new Date(at).toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit', ...(zone ? { timeZone: zone } : {}) });
 }
 
 /** A time for an activity row: "Mon 21 Nov, 09:00", in `tz`, else the server's zone. */

@@ -107,6 +107,7 @@ test('a turn with tool calls: writes a file, streams text, reports usage, saves 
   assert.equal(fs.readFileSync(path.join(dir, 'hello.txt'), 'utf8'), 'hi\n');
   assert.deepEqual(titles, ['Hello']);
   assert.deepEqual(tools.map((t) => t.name), ['Write', 'mcp__taskdesk__set_title', 'Bash']);
+  assert.match(tools[0].result!, /\(1 lines\)\.$/); // 'hi\n' is one line, as git counts
   assert.match(tools[2].result!, /hi\nok/);
   assert.equal(usage.length, 3);
   assert.deepEqual({ prompt: usage[0].prompt, cached: usage[0].cached, cost: usage[0].cost, model: usage[0].model }, { prompt: 100, cached: 40, cost: 0.0001, model: 'fake/model' });
@@ -431,6 +432,13 @@ test('Bash reports a signal exit as a failed tool call, keeping partial output',
   const r = await runBuiltin('Bash', { command: 'echo partial; kill -TERM $$' }, { cwd: dir });
   assert.equal(r.isError, true);
   assert.match(r.text, /partial.*SIGTERM/s);
+});
+
+test('Read does not count a trailing newline as another line', async () => {
+  const f = path.join(dir, 'read.txt');
+  fs.writeFileSync(f, 'a\nb\n');
+  const result = await runBuiltin('Read', { file_path: f, limit: 2 }, { cwd: dir });
+  assert.equal(result.text, '     1\ta\n     2\tb');
 });
 
 test('a cancelled Grep is not an empty successful search', async () => {

@@ -61,7 +61,7 @@ Clone this repo anywhere (for example `~/Source/taskdesk`) and run:
 
 Taskdesk does not run from that clone: the installer makes its own copy in `~/.taskdesk/app` (a clone on the trunk of origin, `scripts/update-mac.sh`) and installs from there, so branches and edits in your clone never change what runs. The launchd job `dev.taskdesk.update` updates the copy every 5 minutes (only merged code; the open app shows "New version ready" top right; an update that restarts the service waits up to 10 min for a moment without a running agent session; log `~/.taskdesk/update.log`). Update now: Taskdesk › Update Now in the menu bar, or `./scripts/update-mac.sh`. Developing Taskdesk itself: `TASKDESK_INSTALL_HERE=1 ./scripts/install.sh` runs your clone instead (live reload; the update job is then off until you run `update-mac.sh` again). `TASKDESK_AUTO_UPDATE=0` keeps the job off.
 
-Forked or cloned it? Star the original repository too ([taskdeskdev/taskdesk](https://github.com/taskdeskdev/taskdesk)): a fork does not follow the original in your feed, a star does, so you see new releases.
+Forked or cloned it? [Star the original repository](https://github.com/taskdeskdev/taskdesk) to save it to your GitHub stars and help others find Taskdesk.
 
 It checks the tools above, builds the UI, starts the background service (launchd job `dev.taskdesk.service`, http://127.0.0.1:5270), installs `~/Applications/Taskdesk.app` and links the `ui-walkthrough` skill to `~/.claude/skills/ui-walkthrough` (with Playwright's Chromium). Read its output: every line with `!` or `✗` is a step for you.
 

@@ -6,6 +6,7 @@
 import { CATALOG } from "./connectorCatalog.ts";
 import type { SettingsId } from "./Settings.tsx";
 import { t } from "./i18n.ts";
+import { SIDE_ROW_NAME, SIDE_ROWS } from "./sidehide.ts";
 
 /** Where a row shows: only on a server, only on a Mac's own service, only with several people, only alone, only in the desktop app. */
 export type Only = "server" | "mac" | "mp" | "single" | "electron";
@@ -36,7 +37,7 @@ const SECTION_WORDS: Partial<Record<SettingsId, string>> = {
   providers: "claude anthropic models providers",
   import: "import move bring setup from my computer connectors keys memory rules claude.md git export-to migrate",
   places: "environments places servers devices where agents run map machines ssh hosts remote placement load capacity network server address join add phone add computer shared links mesh connect switch",
-  usage: "usage costs cost spend limits tokens price money billing",
+  usage: "ai cost costs usage spend tokens price money billing pay paid",
   load: "cpu memory ram disk busy slow server size upgrade bigger cores capacity performance history",
   logins: "connectors integrations mcp tools sign in keys apps services",
   connectors: "connectors integrations mcp tools folder apps services",
@@ -107,6 +108,9 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "app", label: "App", words: "app language developer links help tour privacy" }, // i18n-ignore
   { section: "app", label: "Language", words: "english german deutsch sprache ui language translate" }, // i18n-ignore
   { section: "app", label: "Developer tools", words: "developer coding code git folders branches terminal changes places models compact programmer" }, // i18n-ignore
+  { section: "app", label: "Agents may use the clipboard", words: "clipboard copy paste clipboard_set agent text copy button" }, // i18n-ignore
+  { section: "app", label: "Sidebar", words: "hidden rows hide show unhide restore navigation" }, // i18n-ignore
+  ...SIDE_ROWS.map((row): SettingsEntry => ({ section: "app", label: SIDE_ROW_NAME[row], group: "Sidebar", words: "sidebar hide show unhide restore" })), // i18n-ignore
   { section: "app", label: "Links", words: "open links browser" }, // i18n-ignore
   { section: "app", label: "Open links in", group: "Links", words: "links browser server browser this device ask", only: ["server"] }, // i18n-ignore
   { section: "app", label: "Help" }, // i18n-ignore
@@ -178,16 +182,11 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "memory", label: "Notes to clean up", group: "Advanced", words: "to tidy duplicates clean up lint stale" }, // i18n-ignore
   { section: "memory", label: "Trash", group: "Advanced", words: "restore forgotten deleted undo" }, // i18n-ignore
   // Usage
-  { section: "usage", label: "Limits", words: "reset resets 5 hour week weekly limit when until time claude account remaining left", find: "Limits" }, // i18n-ignore
+  { section: "usage", label: "What you pay", words: "total cost money spend paid plans subscriptions pay per use api prices value bill" }, // i18n-ignore
+  { section: "usage", label: "By provider", words: "providers claude codex antigravity openrouter ollama local plan subscription pick plan max pro price" }, // i18n-ignore
   { section: "usage", label: "Per day", words: "daily month calendar chart history day by day" }, // i18n-ignore
   { section: "usage", label: "Per person", words: "people team cost", only: ["mp"] }, // i18n-ignore
-  { section: "usage", label: "Subscriptions", words: "plan subscription max pro price set plan", find: "Subscriptions" }, // i18n-ignore
-  { section: "usage", label: "Pay-per-use costs", words: "paid per use api cost paid money spend" }, // i18n-ignore
-  { section: "usage", label: "Most expensive tasks", words: "top tasks expensive biggest tasks" }, // i18n-ignore
-  { section: "usage", label: "Per kind", group: "Details", words: "tasks workflows subagents orchestrator" }, // i18n-ignore
-  { section: "usage", label: "Per category", group: "Details", words: "coding ops research category" }, // i18n-ignore
-  { section: "usage", label: "Why the limits fill fast", group: "Details", words: "limits why usage high context cache" }, // i18n-ignore
-  { section: "usage", label: "What the cost pays for", group: "Details", words: "cache read write output input night" }, // i18n-ignore
+  { section: "usage", label: "Per task", words: "top tasks expensive biggest tasks most" }, // i18n-ignore
   { section: "load", label: "CPU and memory", words: "cpu memory ram chart busy limit history upgrade size" }, // i18n-ignore
   // Connectors (several people: one page)
   { section: "logins", label: "Needs you", words: "broken connector sign in again failed check needs you", only: ["mp"] }, // i18n-ignore
@@ -215,6 +214,8 @@ export const SETTINGS_INDEX: SettingsEntry[] = [
   { section: "connector-github", label: "Back to Taskdesk Agents", group: "Use your own GitHub App", words: "default reset github app" }, // i18n-ignore
   // Passwords (server)
   { section: "passwords", label: "Passwords", words: "vaults logins passkeys password manager autofill", only: ["server"] }, // i18n-ignore
+  // Keys is a page inside Passwords and keys on every app: its row right under the Passwords switch.
+  { section: "passwords", label: "Keys##api keys", words: "keys api keys tokens secrets programs connectors scripts", find: "Keys for programs and connectors" }, // i18n-ignore
   { section: "passwords", label: "Your vaults", words: "vault new vault level free approval never", find: "Your vaults", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "New vault", group: "Your vaults", words: "new vault create add vault level", only: ["server"] }, // i18n-ignore
   { section: "passwords", label: "Import", group: "Your vaults", words: "import passwords export file csv 1password bitwarden chrome firefox apple lastpass dashlane keepass proton nordpass keeper enpass roboform", find: "Where each app exports", only: ["server"] }, // i18n-ignore
@@ -462,9 +463,15 @@ export function searchSettings(q: string, rows: Row[], limit = 40): SettingsHit[
 export function markParts(label: string, q: string): [string, boolean][] {
   const typed = wordsOf(q).filter((t) => t.length > 0);
   if (!typed.length) return [[label, false]];
-  const f = fold(label);
-  // fold() keeps one character per character for the labels we have (accents drop to their letter); if not, mark nothing
-  if (f.length !== label.length) return [[label, false]];
+  // fold() can drop characters (quotes) or change their count (accents), so fold one character at a time and
+  // remember which label character each folded character came from; matches then mark the label itself.
+  let f = "";
+  const at: number[] = [];
+  for (let i = 0; i < label.length; i++) {
+    const c = fold(label[i]);
+    f += c;
+    for (let k = 0; k < c.length; k++) at.push(i);
+  }
   const on = new Array<boolean>(label.length).fill(false);
   for (const t of typed) {
     let i = f.indexOf(t);
@@ -475,7 +482,7 @@ export function markParts(label: string, q: string): [string, boolean][] {
         break;
       }
     }
-    if (i >= 0) for (let k = i; k < i + t.length; k++) on[k] = true;
+    if (i >= 0) for (let k = i; k < i + t.length; k++) on[at[k]] = true;
   }
   const parts: [string, boolean][] = [];
   for (let i = 0; i < label.length; i++) {

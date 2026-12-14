@@ -882,7 +882,7 @@ private fun checkText(r: SecretRow): Pair<String, Boolean> = when {
 }
 
 /**
- * Settings › Keys (web SecretsPage): New key, then the keys in three parts (Needs you, In use, Agents and scripts),
+ * Settings › Passwords and keys › Keys (web SecretsPage): New key, then the keys in three parts (Needs you, In use, Agents and scripts),
  * each opening below its row: its level, what uses it, its check, last use, the name for scripts, Replace and Delete.
  * A value goes to the server only; the phone never shows one (Show and Copy stay on the computer).
  */

@@ -37,7 +37,7 @@ function saveDefaultFolder(ctx: Parameters<typeof ctxPerson>[0], raw: unknown): 
  *  computer and how many at once (placement.ts), and retrying failed server-browser steps there first (prompts.ts).
  *  Each person's own. One key per body; null: not one of these. */
 const PLACEMENT_KEYS = ['routeMode', 'fallback', 'useMac', 'macTasks', 'captchaOnComputer'] as const;
-function savePlacement(body: Record<string, unknown>): { status: number; body: unknown } | null {
+function savePlacement(body: Record<string, unknown>, ctx: Parameters<typeof ctxPerson>[0]): { status: number; body: unknown } | null {
   if (typeof body.routeMode === 'string') {
     if (!ROUTE_MODES.includes(body.routeMode as RouteMode)) return { status: 400, body: { error: 'routeMode must be economy, balanced or quality' } };
     return { status: 200, body: saveSettings({ routeMode: body.routeMode as RouteMode }) };
@@ -48,6 +48,9 @@ function savePlacement(body: Record<string, unknown>): { status: number; body: u
     return { status: 200, body: saveSettings({ fallback: fallbackOf({ ...getSettings().fallback, ...(body.fallback as object) }) }) };
   }
   if (typeof body.useMac === 'string') {
+    // The person's own click: an agent may move work to the computer only while "without asking" is on, so it may not
+    // turn this on for later turns either.
+    if (ctx.actor.kind === 'agent' || ctx.via) return { status: 403, body: { error: 'Only the person decides when their computer is used for tasks.' } };
     if (!['off', 'busy', 'prefer'].includes(body.useMac)) return { status: 400, body: { error: 'useMac must be off, busy or prefer' } };
     return { status: 200, body: saveSettings({ useMac: useMacOf(body.useMac) }) };
   }
@@ -220,7 +223,7 @@ export function register(router: Router) {
           return json(res, r.status, r.status === 200 ? personalView(ctx.person) : r.body);
         }
         if ((PLACEMENT_KEYS as readonly string[]).includes(key)) {
-          const r = savePlacement(body);
+          const r = savePlacement(body, ctx);
           if (!r) return json(res, 400, { error: `${key} has the wrong type` });
           return json(res, r.status, r.status === 200 ? personalView(ctx.person) : r.body);
         }
@@ -284,7 +287,7 @@ export function register(router: Router) {
         // How Automatic picks, the order of the subscriptions, when tasks go to the person's computer, how many at once
         // and the browser retry there: each person's own (savePlacement, the phone saves them through /personal too).
         if (Object.keys(body).length === 1) {
-          const r = savePlacement(body);
+          const r = savePlacement(body, ctx);
           if (r) return json(res, r.status, r.body);
         }
         // Which memory the agents use (memory.ts) is each person's own too; their agents may change it.

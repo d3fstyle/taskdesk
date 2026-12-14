@@ -4,7 +4,7 @@
 //
 //   - the kit (`taskdesk secret get|set|rm|list|check`, headers, run, the gateway) through /kitapi (kitapi.ts),
 //   - the service's own uses (model provider keys, voice keys, messenger bot tokens): `serverSecret`,
-//   - Settings › Keys (routes/secrets.ts).
+//   - Settings › Passwords and keys › Keys (routes/secrets.ts).
 //
 // A secret has the level of its vault, the same three as passwords: "Fills at once" (free: an agent's read gets the
 // value), "Asks you" (approval: an agent's read in a task asks for Face ID / Touch ID, sitelogins.ts requestSecret),
@@ -95,7 +95,7 @@ export function putSecret(person: string, input: { name: unknown; service?: unkn
   return { vault, item, created: true };
 }
 
-/** Deletes a secret into its vault's archive (restorable in Settings › Keys). */
+/** Deletes a secret into its vault's archive (restorable in Settings › Passwords and keys › Keys). */
 export function removeSecret(person: string, name: string, service = DEFAULT_SERVICE): boolean {
   const f = findSecret(person, name, service);
   if (!f) return false;
@@ -144,7 +144,7 @@ export async function readSecretFor(person: string, name: string, service: strin
   const f = findSecret(person, name, service);
   if (!f) return { ok: false, why: 'missing', message: `No secret ${name}.`, ...(archivedSecretOf(person, service, name) ? { migrated: true } : {}) };
   const v = f.vault;
-  if (v.level === 'never') return { ok: false, why: 'never', message: `${name} is never given to agents or programs (${v.name}). The person can change its level in Settings › Keys.` };
+  if (v.level === 'never') return { ok: false, why: 'never', message: `${name} is never given to agents or programs (${v.name}). The person can change its level in Settings › Passwords and keys › Keys.` };
   const task = who.task ? getTask(who.task) : undefined;
   // The task must be the person's, and the call must come from its session: the task's own key (TASKDESK_TASK_KEY in
   // its env, authz.ts mcpTokenFor), not just its id, which other tasks and programs can see.
@@ -254,7 +254,7 @@ export function checkableSecret(person: string, vault: StoredVault, item: Stored
   }
 }
 
-/** One cheap read-only request with the key (Settings › Keys › Check): only a free vault's key, which the
+/** One cheap read-only request with the key (Settings › Passwords and keys › Keys › Check): only a free vault's key, which the
  *  service can open; the result is kept on the secret. `f` for tests. */
 export async function checkSecretNow(person: string, name: string, service = DEFAULT_SERVICE, f: typeof fetch = fetch): Promise<{ ok: boolean | null; detail: string; at: number }> {
   const found = findSecret(person, name, service);
@@ -279,7 +279,7 @@ export async function checkSecretNow(person: string, name: string, service = DEF
   return check;
 }
 
-/** A check another part ran with the key (a model provider's readiness): kept as the key's check, so Settings › Keys
+/** A check another part ran with the key (a model provider's readiness): kept as the key's check, so Settings › Passwords and keys › Keys
  *  and the page that ran it say the same. Nothing when the key is not in the vaults. */
 export function noteSecretCheck(person: string, name: string, service: string, check: { ok: boolean | null; detail: string; at?: number }): void {
   const found = findSecret(person, name, service);

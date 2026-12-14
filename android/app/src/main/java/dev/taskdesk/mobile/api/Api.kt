@@ -333,8 +333,10 @@ class Api(private val pairing: Pairing) {
     suspend fun setProviderKey(id: String, value: String): ProviderUsage =
         json.decodeFromString(ProviderUsage.serializer(), sendRaw("/api/providers/${enc(id)}/key", "POST", encode(mapOf("value" to value)).toString().toRequestBody(JSON_TYPE), slow = true))
     private fun enc(s: String) = java.net.URLEncoder.encode(s, "UTF-8").replace("+", "%20")
-    /** Settings › Usage and costs of the web (read only); slow client: the server asks the vendors for the plans first. */
+    /** Settings › AI cost of the web (read only); slow client: the server asks the vendors for the plans first. */
     suspend fun usage(days: Int): UsageSummary = json.decodeFromString(UsageSummary.serializer(), sendRaw("/api/usage?days=$days", "GET", null, slow = true))
+    /** The same for one calendar month (`YYYY-MM`, UTC like the ledger's days). */
+    suspend fun usage(month: String): UsageSummary = json.decodeFromString(UsageSummary.serializer(), sendRaw("/api/usage?month=$month", "GET", null, slow = true))
     suspend fun bots(): List<BotStats> = json.decodeFromString(ListSerializer(BotStats.serializer()), send("/api/bots"))
 
     suspend fun todos(): TodosPage = json.decodeFromString(TodosPage.serializer(), send("/api/todos"))
@@ -358,6 +360,10 @@ class Api(private val pairing: Pairing) {
         json.decodeFromString(Issue.serializer(), send("/api/issues/" + java.net.URLEncoder.encode(key, "UTF-8"), "POST", body))
 
     suspend fun setWorkingChip(on: Boolean): Boolean = json.decodeFromString(Switch.serializer(), send("/api/settings/working-chip", "POST", mapOf("on" to on))).on
+    /** clipboard_set (server/clipboard.ts): the newest clip no device copied yet, one clip by id, and "copied". */
+    suspend fun clipboardPending(): Clip? = json.decodeFromString(ClipOne.serializer(), send("/api/clipboard")).clip
+    suspend fun clipboard(id: String): Clip? = json.decodeFromString(ClipOne.serializer(), send("/api/clipboard/" + java.net.URLEncoder.encode(id, "UTF-8"))).clip
+    suspend fun clipboardCopied(id: String) { send("/api/clipboard/" + java.net.URLEncoder.encode(id, "UTF-8") + "/copied", "POST", mapOf("on" to "android")) }
     suspend fun setVoice(on: Boolean): Boolean = json.decodeFromString(Switch.serializer(), send("/api/settings/voice", "POST", mapOf("on" to on))).on
     /** The UI language, the person's own setting on the server (settings.ts), the same one the web uses. */
     /** Settings › Profile › Your name (POST /api/settings/name {name}): what agents call the person; the saved name back. */

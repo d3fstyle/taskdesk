@@ -398,6 +398,7 @@ export async function planStable({ commit, branch, olderDesktop = false } = {}) 
 /** Plan as text for the job summary and the log. */
 export function planText(p, dryRun) {
   const out = [`${dryRun ? 'Dry run: nothing changes.' : 'Promotion'}${p.hotfix ? ` (hotfix from ${p.branch})` : ''} to ${p.to}: ${p.tag} on ${p.sha.slice(0, 8)} "${p.subject ?? ''}"${p.ci ? ` (checks: ${p.ci})` : ''}`]
+  out.push(`Commit: ${p.sha}`)
   if (p.beta) out.push(`From the beta ${p.beta}.`)
   out.push(`Service installs on the ${p.to} channel: tag ${p.tag}${p.prerelease ? ' (GitHub pre-release)' : ' (GitHub release, Latest)'}.`)
   out.push(`Platforms: ${p.platforms}`)
@@ -418,7 +419,7 @@ export function planText(p, dryRun) {
       : `Then a branch with CHANGELOG "Unreleased" → "${p.version}" and package.json, ios/project.yml and android/VERSION → the next minor version, for a pull request. Merge it right after the release with queue:hotfix: until then no beta can be made, and once Apple approves ${p.version} it refuses iPhone uploads of ${p.version}.`)
   }
   for (const w of p.warnings ?? []) out.push(`Warning: ${w}`)
-  out.push('', `Notes (${p.commits.length} commit(s) since ${p.since ?? 'the start'}):`, p.notes)
+  out.push('', `Source notes (${p.commits.length} commit(s) since ${p.since ?? 'the start'}):`, p.notes)
   return out.join('\n')
 }
 

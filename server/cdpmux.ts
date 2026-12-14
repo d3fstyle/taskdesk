@@ -509,7 +509,7 @@ export class CdpMux extends EventEmitter {
     } catch {
       return;
     }
-    if (typeof m.id !== 'number' || typeof m.method !== 'string') return;
+    if (typeof m?.id !== 'number' || typeof m.method !== 'string') return;
     if (c.kind === 'agent' && this.paused) {
       c.queue.push(text);
       return;

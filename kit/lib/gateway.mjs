@@ -103,6 +103,16 @@ const isOAuth = c => (c.type === 'http' || c.type === 'sse') && !secretsOf(c).le
  * An open server (it answered without a sign-in when it was added: Context7, Exa) goes without one, unless the person
  * signed in anyway, or the server has since asked for a sign-in (`needsLogin`, set by passThrough on a 401).
  */
+/** Addresses compared the way Taskdesk does elsewhere (lib/export.mjs, server/mcpproxy.ts): without trailing slashes. */
+export const sameUrl = (a, b) => (a ?? '').replace(/\/+$/, '') === (b ?? '').replace(/\/+$/, '')
+/**
+ * The connector's sign-in, only when it was made at the connector's address: a sign-in kept under the name from a
+ * connector that had another address is none (its token never goes to, or is renewed for, another server).
+ */
+export const loginOf = (store, name, c) => {
+  const l = store.logins()[name]
+  return l && (!l.serverUrl || sameUrl(l.serverUrl, c.url)) ? l : undefined
+}
 export const isOpen = (c, l) => c.login === 'open' && !c.sealed && !l?.accessToken && !l?.needsLogin
 const send = (res, status, body, headers = {}) => {
   res.writeHead(status, { 'content-type': 'application/json', ...headers })
@@ -233,7 +243,7 @@ function ownClientSecret(c, secret) {
 const refreshing = new Map()
 /** A valid access token for this connector, refreshed here when it is (nearly) expired or `force`. */
 export function accessToken(store, name, c, { force = false, failedToken = null, f = fetch } = {}) {
-  const e = store.logins()[name]
+  const e = loginOf(store, name, c)
   if (!e?.accessToken) return Promise.reject(new Error(`${name} has no login on the server: taskdesk gateway login ${name} --person ${store.name}`))
   if (!force && (!e.expiresAt || e.expiresAt - Date.now() > 60_000)) return Promise.resolve(e.accessToken)
   if (failedToken && e.accessToken !== failedToken && (!e.expiresAt || e.expiresAt - Date.now() > 60_000)) return Promise.resolve(e.accessToken)
@@ -243,7 +253,7 @@ export function accessToken(store, name, c, { force = false, failedToken = null,
   const p = (async () => {
     try {
       // Read again: another refresh may have just finished.
-      const now = store.logins()[name]
+      const now = loginOf(store, name, c)
       if (!now?.accessToken) throw new Error('the login was removed')
       const stillFresh = !now.expiresAt || now.expiresAt - Date.now() > 60_000
       const renewed = failedToken ? now.accessToken !== failedToken : now.refreshToken !== e.refreshToken || now.accessToken !== e.accessToken
@@ -251,7 +261,7 @@ export function accessToken(store, name, c, { force = false, failedToken = null,
       if (!now.refreshToken || !now.clientId) throw new Error('no refresh token')
       // The token endpoint the sign-in used (pinned at finishLogin): a refresh token never follows changed metadata.
       // Older logins have none and look it up, held to https by tokenRequest.
-      const m = now.tokenEndpoint ? { token_endpoint: now.tokenEndpoint, resource: now.resource } : await authServer(now.serverUrl ?? e.serverUrl ?? c.url, f)
+      const m = now.tokenEndpoint ? { token_endpoint: now.tokenEndpoint, resource: now.resource } : await authServer(now.serverUrl ?? c.url, f)
       // An own OAuth app's secret is read from the key store each time (a rotated one counts), never from a copy.
       const own = ownClientSecret(c, store.secret)
       const t = await tokenRequest(m.token_endpoint, { grant_type: 'refresh_token', refresh_token: now.refreshToken, resource: m.resource }, own === undefined ? now : { ...now, clientSecret: own }, f)
@@ -417,7 +427,7 @@ async function passThrough(store, name, c, req, res, body, f = fetch, onText = n
   const headers = {}
   for (const h of PASS_REQ) if (req.headers[h]) headers[h] = req.headers[h]
   for (const [k, v] of Object.entries(c.headers ?? {})) headers[k] = fill(v, n => store.secret(n) ?? '')
-  const open = isOAuth(c) && isOpen(c, store.logins()[name])
+  const open = isOAuth(c) && isOpen(c, loginOf(store, name, c))
   const oauth = isOAuth(c) && !open
   let sentToken = null
   const go = async (force, failedToken = null) => {

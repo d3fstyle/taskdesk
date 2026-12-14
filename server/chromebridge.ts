@@ -508,6 +508,7 @@ export function attachBridgeExtension(person: string | null, ws: WebSocket) {
     } catch {
       return;
     }
+    if (!m) return; // the JSON `null`: reading a field of it here would end the service
     if (m.ping) {
       if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ pong: 1 }));
       return;
@@ -687,6 +688,7 @@ export function attachBridgeClient(person: string | null, ws: WebSocket, opts: {
     } catch {
       return;
     }
+    if (!m) return;
     if (!b.ext || b.ext.readyState !== WebSocket.OPEN) {
       fail(m.id, 'Your Chrome extension is not connected. Open Settings › Your computer to connect Chrome.');
       return;

@@ -848,8 +848,10 @@ describe('service: server mode refuses requests from this machine', () => {
     const wrong = await req({ port: svc.port }, 'POST', '/mcp/bobt', { host: '127.0.0.1', 'x-taskdesk': '1', 'x-taskdesk-token': 'x'.repeat(43) }, ping);
     assert.equal(wrong.status, 403);
     assert.match(wrong.json().error, /task token/);
-    // Single-user: /mcp on 127.0.0.1 answers as before.
-    assert.notEqual((await req({ port: su.port }, 'POST', '/mcp/bobt', { host: '127.0.0.1', 'x-taskdesk': '1' }, ping)).status, 403);
+    // Both server configurations require a task token.
+    const missing = await req({ port: su.port }, 'POST', '/mcp/bobt', h, ping);
+    assert.equal(missing.status, 403);
+    assert.match(missing.json().error, /task token/);
   });
 
   test('/oauth/cb: a sign-in finished in the server browser still reaches the connectors route', async () => {

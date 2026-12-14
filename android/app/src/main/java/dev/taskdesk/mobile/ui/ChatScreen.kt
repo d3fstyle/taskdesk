@@ -183,6 +183,9 @@ fun ChatScreen(
     previewBeside: Boolean = false,
     /** The places for "Runs on" (read when the menu opens). */
     places: List<dev.taskdesk.mobile.api.Place> = emptyList(),
+    /** Developer (Settings › Optional features, PersonalPrefs.developer): off, no Compact session and no Runs on in the
+     *  menu, like the web, where both are Developer details. */
+    developer: Boolean = true,
     /** The task's Bot stats when it is a Bot: its tiles show at the top of the chat. */
     bot: dev.taskdesk.mobile.api.BotStats? = null,
     /** A Bot's sheet (BotSheet): settings, work list and routines; shown while `working` is set. */
@@ -265,10 +268,11 @@ fun ChatScreen(
     var focusAsk by remember { mutableStateOf(0) }
     LaunchedEffect(focusAsk) { if (focusAsk > 0) runCatching { boxFocus.requestFocus() } }
     LaunchedEffect(replyFocus) { if (replyFocus > 0) focusAsk++ }
-    // A tap on a quote: the chat scrolls to the message it quotes (by id, else the newest with that excerpt).
-    fun showQuoted(q: Quote, id: String = "") {
+    // A tap on a quote: the chat scrolls to the message it quotes (by id, else the newest with that excerpt before the
+    // reply `reply` that carries it).
+    fun showQuoted(q: Quote, id: String = "", reply: String? = null) {
         val at = rows.indexOfFirst { it.id == id }.takeIf { it >= 0 }
-            ?: Quotes.sourceOf(rows.filter { it.kind == "user" || it.kind == "assistant" }, q)?.let { src -> rows.indexOfFirst { it.id == src.id } }
+            ?: Quotes.sourceOf(rows.filter { it.kind == "user" || it.kind == "assistant" }, q, reply)?.let { src -> rows.indexOfFirst { it.id == src.id } }
             ?: -1
         if (at >= 0) scope.launch { list.animateScrollToItem(at) }
     }
@@ -430,13 +434,13 @@ fun ChatScreen(
                                 if (task.isBot && botSheet != null) DropdownMenuItem(text = { Text(tr("Bot")) }, onClick = { menu = false; working = true })
                                 DropdownMenuItem(text = { Text(tr("Rename")) }, onClick = { menu = false; renaming = true })
                                 // Compact the session now (Claude Code's /compact), only while the agent is idle.
-                                if (ChatMenu.compacts(task)) DropdownMenuItem(
+                                if (developer && ChatMenu.compacts(task)) DropdownMenuItem(
                                     text = { Text(tr("Compact session")) },
                                     enabled = !offline,
                                     onClick = { menu = false; actions.act("compact", emptyMap()) {} },
                                 )
                                 // Runs on: another place starts a new session there with a handover (Run this task on…).
-                                val runsOn = ChatMenu.placesFor(task, places)
+                                val runsOn = if (developer) ChatMenu.placesFor(task, places) else emptyList()
                                 if (runsOn.isNotEmpty()) {
                                     HorizontalDivider()
                                     Text(tr("Runs on"), style = MaterialTheme.typography.labelSmall, color = p.inkFaint, modifier = Modifier.padding(horizontal = 12.dp, vertical = 4.dp))
@@ -530,7 +534,7 @@ fun ChatScreen(
                         e,
                         // Shared server: the name above a message someone else typed.
                         author = if (e.kind == "user" && e.by == "person" && e.person != null && me != null && e.person != me) nameOf(e.person) else null,
-                        onQuote = { q -> showQuoted(q) },
+                        onQuote = { q -> showQuoted(q, reply = e.id) },
                         onReply = if (task != null && !archived && !offline && Quotes.quotable(e, picks)) ({
                             setQuote(Quote(Quotes.whoOf(e.kind, e.by, e.person, me, nameOf), Quotes.excerptOf(e.text.orEmpty())), e.id)
                             focusAsk++

@@ -8,7 +8,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigge
 import { I } from "./icons.tsx";
 import { Md } from "./md.tsx";
 import { useT } from "./i18n.ts";
-import { baseName, crumbs, humanSize, isMarkdown, joinPath, splitDiff, statusWord, type FileDiff } from "./sidepane.ts";
+import { baseName, crumbs, humanSize, isMarkdown, joinPath, splitDiff, statusWord, withLineEnds, type FileDiff } from "./sidepane.ts";
 import { Button, CloseX, IconButton, Segmented, SkeletonRows } from "./ui.tsx";
 import { Textarea } from "./components/ui/textarea.tsx";
 
@@ -505,7 +505,7 @@ export function FileView({ taskId, folder, path, line, onFolder }: { taskId: str
 
   const edit = (v: string) => {
     setText(v);
-    pending.current = v;
+    pending.current = withLineEnds(v, file?.text ?? "");
     setSave("idle");
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => void flush(), 700);

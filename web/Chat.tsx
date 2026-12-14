@@ -43,7 +43,7 @@ import { widgetVersions } from "./widget.ts";
 import { appPage, linkChoice, openLink, openLinkAs, previewLink } from "./links.ts";
 import { LinkChoicePopup } from "./LinkChoice.tsx";
 import { Lightbox, isVideo, mediaSrc } from "./Lightbox.tsx";
-import { providerCan, providerCliName, useModels } from "./Models.tsx";
+import { providerCliName, useModels } from "./Models.tsx";
 import { creditBalance, creditFallbacks, freeFallbacks } from "./defaultModel.ts";
 import { Md, ago, duration, kTok, tildify } from "./md.tsx";
 import { MacCmd, NotRun, SiteLoginRequests } from "./Mac.tsx";
@@ -1087,6 +1087,7 @@ const ACT_ICON: Record<Ev<"activity">["act"], () => ReactNode> = {
   rename: I.pencil,
   access: I.lock,
   report: I.bug,
+  clipboard: I.copy,
   priority: () => <span aria-hidden="true" style={{ color: "var(--prio)" }}>⚡</span>,
 };
 
@@ -1524,7 +1525,8 @@ function Ticking({ on, turn, children }: { on: boolean; turn?: number; children:
 type RowActions = {
   editQueued: (ev: Extract<ChatEvent, { kind: "user" }>) => void;
   cancelQueued: (eventId: string) => void;
-  jumpToQuote: (q: Quote) => void;
+  /** `reply`: the id of the message that carries the quote (`sourceOf`). */
+  jumpToQuote: (q: Quote, reply: string) => void;
   react: (eventId: string, emoji: string, on: boolean) => void;
   scrollToEvent: (id: string, mark?: boolean) => boolean;
   sendNow: (eventId: string) => void;
@@ -1724,7 +1726,7 @@ export function Chat(props: {
     () => ({
       editQueued: (ev) => latest.current?.editQueued(ev),
       cancelQueued: (id) => latest.current?.cancelQueued(id),
-      jumpToQuote: (q) => latest.current?.jumpToQuote(q),
+      jumpToQuote: (q, reply) => latest.current?.jumpToQuote(q, reply),
       react: (id, emoji, on) => latest.current?.react(id, emoji, on),
       scrollToEvent: (id, mark) => latest.current?.scrollToEvent(id, mark) ?? false,
       sendNow: (id) => latest.current?.sendNow(id),
@@ -1874,8 +1876,8 @@ export function Chat(props: {
     }
     return true;
   };
-  const jumpToQuote = (q: Quote) => {
-    const src = sourceOf(quotable, q);
+  const jumpToQuote = (q: Quote, reply: string) => {
+    const src = sourceOf(quotable, q, reply);
     if (!src || !scrollToEvent(src.id)) flashNote(tr("That message is no longer in this chat"));
   };
   // A long chat paints its end first, so the task opens at once; the rest follows right after the first frame.
@@ -2021,7 +2023,7 @@ export function Chat(props: {
     const others = paths.filter((p) => !images.includes(p));
     const before = paths.length ? files.restore([...images.map((path) => ({ path, image: true })), ...others.map((path) => ({ path, image: false }))]) : 0;
     const { quote: q, body } = splitQuote(bodyOf(ev.text));
-    if (q) setQuote({ ...q, id: sourceOf(quotable, q)?.id ?? "" });
+    if (q) setQuote({ ...q, id: sourceOf(quotable, q, ev.id)?.id ?? "" });
     const text = (q ? body.trim() : bodyOf(ev.text)).replace(/\[image[ \u00A0]#(\d+)\]/g, (_, n: string) => imageRef(Number(n) + before));
     setDraft((cur) => (cur.trim() ? `${text}\n\n${cur}` : text));
     onOpenComposer();
@@ -2302,15 +2304,6 @@ export function Chat(props: {
     runSlash(s, "");
   };
 
-  // Compact the session now (⇧C, the button): the session summarizes the conversation and goes on from the summary.
-  const compactNow = useCallback(() => {
-    if (task.busy) return flashNote(tr("The agent is working: compact it when it is done"));
-    api
-      .compact(task.id)
-      .then(() => flashNote(tr("Compacting the session…")))
-      .catch((e: Error) => flashNote(e.message));
-  }, [task.id, task.busy]);
-
   // The open cards (docs/cards.md §1) at the end of the chat, and the reply box that answers the focused one.
   const dock = useMemo(() => dockOf(events ?? [], live, myId()), [events, live]);
   // The chat holds still while the person reads above the bottom; a pill counts what came in (ChatScroll.tsx).
@@ -2480,8 +2473,8 @@ export function Chat(props: {
           </div>
         )}
         <UserMsg
-          onQuote={stable.jumpToQuote}
-          quoteSource={(q) => sourceOf(quotable, q)?.text}
+          onQuote={(q) => stable.jumpToQuote(q, ev.id)}
+          quoteSource={(q) => sourceOf(quotable, q, ev.id)?.text}
           text={ev.explain ? explainText(ev.text) : ev.text}
           voice={ev.voice}
           onVoiceRetry={ev.voice && !ev.local ? () => api.retryVoice(task.id, ev.id) : undefined}
@@ -2624,6 +2617,7 @@ export function Chat(props: {
       cachedRows(rowCache.current, shown, withMark, {
         slow: [task.id, markKey, picksKey, quoteKey, props.setupSession, canReact, replyArchiveId, dock.done?.id, tr, !!runBlock, !!props.onOpenTask],
         keep: (it) => it.type === "tools" || (REUSABLE.has(it.ev.kind) && !(it.ev as { queued?: boolean }).queued && !(it.ev as { local?: boolean }).local && !replies[it.ev.id] && !byMsg.has(it.ev.id)),
+        stamp: (it) => (it.type === "event" && it.ev.kind === "assistant" ? ago(it.ev.at) : ""),
       }),
     // biome-ignore lint/correctness/useExhaustiveDependencies: everything the rows read except the handlers (`stable`)
     [shown, markKey, task, lastItem, picks, props.setupSession, sendingNow, live, quotable, quoteIds, canReact, replies, events, replyArchiveId, byMsg, answers, dock.done?.id, dones, tr, minute, !!runBlock, !!props.onOpenTask],
@@ -3126,22 +3120,6 @@ export function Chat(props: {
                 {task.chrome && <span className="chip tiny">Chrome</span>}
               </span>
               <span className="composer-btns">
-                {/* Compact the session by hand (Claude Code's /compact): only between turns, the CLI compacts the
-                    conversation and the agent goes on from the summary. */}
-                <IconButton
-                  size="sm"
-                  className="dev-only"
-                  disabled={task.busy || !providerCan(task.provider, "compact") || !!task.incognito}
-                  onClick={() => void compactNow()}
-                  tip={
-                    task.busy
-                      ? tr("Compact: the agent is working; compact it when it is done")
-                      : tr("Compact the session: the agent summarizes and goes on from the summary · ⇧C")
-                  }
-                  label={tr("Compact the session")}
-                >
-                  <I.shrink />
-                </IconButton>
                 {/* Dictation as one pill next to the send button: recording (× · time · wave · ✓), then
                     "Transcribing…" until the text is in the box; ↵ meanwhile sends it once it is ready. */}
                 {voice.recording ? <VoiceBar voice={voice} /> : <DictationState box={task.id} />}

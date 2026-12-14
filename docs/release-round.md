@@ -23,7 +23,8 @@ has room for one VM at a time next to one emulator.
    what breaks a release round: merging to `master` (moves the beta commit), running `promote.yml`, a manual Play
    release (restarts the store review), changing the release holds. Set the holds
    `STABLE_PROMOTE=off` / `PLAY_PROMOTE=off` while nothing should go out.
-2. **Beta.1.** All fix PRs merged and the maintainer's go, then `promote.yml -f to=beta -f commit=<sha>`. A beta needs the commit's own complete
+2. **Beta.1.** Merge all fix PRs, then run the [release notes review](RELEASING.md#review-the-github-release-notes-before-publishing)
+   and get the maintainer's go before running `promote.yml`. A beta needs the commit's own complete
    desktop build; when only server code changed after the last desktop build, `-f older_desktop=true`.
 3. **Test runs in parallel.** Each finding becomes a GitHub issue at once (steps, expected, seen, platform, version,
    screenshot; label `regression`, milestone of the release). Not saved up for the end: the release agent fixes while
@@ -32,7 +33,7 @@ has room for one VM at a time next to one emulator.
    removed). Only open `regression` issues block stable (`promote.yml` refuses). Each fix gets its re-check step in a
    re-test file, and a fix in a risky path gets a new test case in the plan (0.4.0: C9, the first Mac start after an
    app update) plus a `test-gap` issue for the automatic test.
-5. **Beta.N** on the final commit, the re-checks on it.
+5. **Beta.N** on the final commit, with its own notes review and approval, then the re-checks on it.
 6. **Chrome extension.** When the extension changed, its `manifest.json` version is raised before the beta, and the
    beta submits it to the Chrome Web Store's review as staged. Before the stable, check that the dashboard shows it
    "Staged" (approved); the stable then makes it live (RELEASING.md, "The Chrome extension"). A server feature that
@@ -41,8 +42,7 @@ has room for one VM at a time next to one emulator.
    nothing to the store: fix the sign-in first, or the gated features stay off.
 7. **Mobile first when it helps.** Store reviews take a day or more. When the phone builds are tested and only the
    server or desktop still waits, submit the phones already (below).
-8. **Stable dry run, then the owner's OK, then stable**: `promote.yml -f to=stable -f commit=<beta commit>`. A stable
-   needs a commit that was a beta; the 3-day age rule is the owner's call.
+8. **Stable dry run, notes review and maintainer approval, then stable promotion.** A stable needs a commit that was a beta; the 3-day age rule is the owner's call.
 9. **Right after stable**: open the `changelog-vX.Y.Z` branch as a pull request with `queue:hotfix` and get it merged
    (no beta until then, and Apple refuses uploads of X.Y.Z once it approved X.Y.Z); set the holds back to `off`;
    tell the team; check downloads (the stable release `vX.Y.Z` carries the desktop files and the Chrome extension, `desktop` has the same files, they answer), the apt/dnf job, a stable

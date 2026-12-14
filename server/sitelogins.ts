@@ -797,6 +797,14 @@ const cardSecrets = new Map<string, { meta: CardMeta; s: CardSecrets }>();
 const keyValues = new Map<string, Map<string, { name: string; value: string }>>();
 /** The secrets of approved items, per grant: memory only. */
 const secrets = new Map<string, Map<string, { meta: ItemMeta; vault: string; s: ItemSecrets }>>();
+/** Every secret value this process holds right now (approved logins, OTP seeds, cards): clipboard.ts refuses to copy
+ *  any of them, so an agent cannot move a vault secret to the person's clipboard. */
+export function heldSecrets(): string[] {
+  const out: string[] = [];
+  for (const items of secrets.values()) for (const { s } of items.values()) for (const v of [s.password, s.otp]) if (v) out.push(v);
+  for (const { s } of cardSecrets.values()) for (const v of [s.number, s.cvc]) if (v) out.push(v);
+  return out;
+}
 const waiters = new Map<string, Set<() => void>>();
 type GrantListener = (g: LoginGrant, change: 'requested' | 'added' | 'decided' | 'fill') => void;
 const listeners = new Set<GrantListener>();
@@ -945,7 +953,7 @@ export function requestLogin(input: { person: string; taskId: string; taskTitle:
   return { grant: g, joined: false };
 }
 
-// ---------- keys (Settings › Keys, server/secrets.ts) ----------
+// ---------- keys (Settings › Passwords and keys › Keys, server/secrets.ts) ----------
 
 /** The label a key's request shows where a login shows its site (phones, the computer's dialog). */
 export const keySite = (name: string) => `${name} (key)`;

@@ -49,6 +49,15 @@ test('daily 9:00 for a person in Los Angeles fires at 9:00 there, on a server in
   }
 });
 
+test('*/1 in a day field is still a star, so the other day field alone decides (#2870)', () => {
+  // Monday 14 Dec after 9:00: a Monday job waits a week, also when day-of-month is spelled */1.
+  assert.equal(iso(nextCron('0 9 */1 * 1', at('2026-12-14T10:00:00Z'), 'UTC')), '2026-12-21T09:00:00.000Z');
+  // After the 15th: a monthly job waits for next month, also when day-of-week is spelled */1.
+  assert.equal(iso(nextCron('0 9 15 * */1', at('2026-12-16T10:00:00Z'), 'UTC')), '2027-01-15T09:00:00.000Z');
+  // Both day fields unrestricted is still daily.
+  assert.equal(iso(nextCron('0 9 */1 * */1', at('2026-12-14T10:00:00Z'), 'UTC')), '2026-12-15T09:00:00.000Z');
+});
+
 test('across daylight saving time it stays 9:00 in Los Angeles', () => {
   // Spring forward on Sun 14 Mar 2027: 9:00 PST (17:00 UTC) on Saturday, 9:00 PDT (16:00 UTC) on Sunday.
   assert.equal(iso(nextCron('0 9 * * *', at('2027-03-13T08:00:00Z'), LA)), '2027-03-13T17:00:00.000Z');

@@ -54,6 +54,11 @@ below do not change. Details: [care.md, "Report upstream"](care.md#4-report-upst
   presses Send; an agent's own `report-send` is refused (403), and `POST /api/bug-reports/github` stays the person's
   own. A message typed instead closes the card like any card: the agent changes the text and puts it up again.
   "Never ask" (offers on errors) does not stop these: the person asked for them.
+- **In the assistant chat on a messenger** (WhatsApp, Telegram, Slack, Discord, Email; [channels.md](channels.md)): the
+  draft card goes out as a numbered question with the whole text, and the person approves it right there: its hint says
+  "Answer 1 to send it" (`isDraftCard` in `channels.ts`). "1" (or a tap on Send) is the Send, "2" Not now; other words
+  go to the agent and close the card, and the agent puts it up again. The message comes from the person's own linked
+  account, so it is the person's approval like a click; an agent still cannot send.
 - Settings › Maintenance › Bug reports (web, desktop app and phones): the page keeps Report a bug and GitHub; one row
   "Show all reported bugs" opens the person's sent reports with their state on their own view.
 

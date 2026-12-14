@@ -128,12 +128,19 @@ export function secretIn(text) {
   const checks = [
     [/-----BEGIN [A-Z ]*PRIVATE KEY-----/, 'a private key'],
     [/\b(?:sk|rk|pk)-(?:live|test|proj|ant|or)?-?[A-Za-z0-9_-]{20,}/, 'an API key'],
-    [/\bgh[pousr]_[A-Za-z0-9]{30,}/, 'a GitHub token'],
+    // Stripe writes its secret and restricted keys with underscores (sk_live_…, rk_test_…), not dashes.
+    [/\b[sr]k_(?:live|test)_[A-Za-z0-9]{20,}/, 'a Stripe key'],
+    // Fine-grained tokens (github_pat_…) are GitHub's default now; the classic ones start with ghp_, gho_ and kin.
+    [/\b(?:gh[pousr]_[A-Za-z0-9]{30,}|github_pat_[A-Za-z0-9_]{30,})/, 'a GitHub token'],
     [/\bxox[abprs]-[A-Za-z0-9-]{10,}/, 'a Slack token'],
     [/\bAKIA[0-9A-Z]{16}\b/, 'an AWS key'],
     [/\bAIza[0-9A-Za-z_-]{30,}/, 'a Google API key'],
     [/\beyJ[A-Za-z0-9_-]{10,}\.eyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}/, 'a token (JWT)'],
     [/\b(?:password|passwort|passwd|pwd|secret|api[_ -]?key|token)\s*[:=]\s*\S{6,}/i, 'a password or key written out'],
+    // A connection string with its password in it (postgres://app:…@db, mongodb+srv://…, redis://:…@host).
+    // Placeholders (<password>, ${DB_PASS}, $PASS, {{pass}}, ***, the word password) and a password equal to
+    // the user name (postgres:postgres@localhost, a local default) are not secrets.
+    [/\b[a-z][a-z0-9+.-]*:\/\/([^\s:/@]*):(?![<${[*]|(?:password|passwort|passwd|pass|pwd|secret|x+)@|\1@)[^\s/@]{3,}@[^\s/@]/i, 'a password in a connection string'],
   ]
   for (const [re, what] of checks) if (re.test(text)) return what
   return null
